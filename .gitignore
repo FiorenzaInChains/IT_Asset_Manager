@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+env/
+
+# Variabili d'ambiente (NO file env reale con dati sensibili)
+.env
+
+# Configurazione editor
+.vscode/
+.idea/
+
+# Dati databese in locale su Docker
+mysql_data/

@@ -1,0 +1,50 @@
+services:
+  db:
+    image: mysql:8.4.13         # Versione MySQL LTS con versione esatta per questioni di stabilità
+    container_name: mysql_db
+    restart: always
+    environment:                # Credenziali e configurazioni lette direttamente dal file .env protetto
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:                      # Esposizione porta
+      - "3306:3306"
+    volumes:                    # Volume persistente, no perdita dati in caso di chiusura container
+      - mysql_data:/var/lib/mysql
+    networks:                   # isolamente rete interna condivisa con applicazione web
+      - app-net
+    healthcheck:                # Controllo periodico della salute del DB
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:                          # Servizio Web, Flask basato su python 3.13-slim
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: flask_backend
+    restart: always
+    command: python app.py    # Comando avvio server Flask
+    volumes:                  # Bind-mount per sviluppo locale, sincronizzazione locale dei dati con macchina host
+      - ./backend:/app
+    ports:                    # Esposizione porta server Flask
+      - "5000:5000"
+    env_file:                 # Caricamento variabili d'ambiente
+      - .env
+    environment:              # Variabili ambiente specifiche per container web (hostname e debug)
+      - DB_HOST=db
+      - FLASK_DEBUG=1 
+    depends_on:               # Gestione ambiente. Flask si avvia solo se il servizio è sano ed operativo
+      db:
+        condition: service_healthy
+    networks:
+      - app-net
+
+volumes:                      # Volumi persistenti globali
+  mysql_data:
+
+networks:                     # Reti isolate comunicazione tra container interni
+  app-net:
+    driver: bridge
