@@ -1,5 +1,3 @@
-# ATTENZIONE! QUI CI STA LAVORANDO ANTONIO
-
 from functools import wraps             # mantiene intatte le informazioni delle funzioni originali quando creaiamo protezione
 from flask import jsonify               # messaggi di errore in Python in JSON, standard per comunicare con frontend                                                 
 from argon2 import PasswordHasher       # cifra e verifica password in sicurezza
