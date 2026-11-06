@@ -8,198 +8,235 @@
     <style>
 /* ====================================================================
    ##  NAVIGAZIONE TRA LE PAGINE (senza JavaScript, con :target)
-   ##  Ogni <section class="page"> e' nascosta; si mostra quella il cui
-   ##  id coincide con l'indirizzo (#login, #dipendente, ...).
-   ##  Senza indirizzo si vede la pagina di login.
    ==================================================================== */
 .page { display: none; }
 .page:target { display: block; }
 body:not(:has(.page:target)) #login { display: block; }
 
 /* ====================================================================
-   ##  STILE BASE (DAL CODICE ORIGINALE)
+   ##  STILE BASE E MODALITÀ SCURA (DARK MODE)
    ==================================================================== */
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: "Times New Roman", sans-serif; }
-:root { --lilac: #D9C7F2; --lilac-dark: #B79AE0; --focus: #0066cc; --line: #e8e4ee; --soft: #f5f0fc; }
-body { background-color: #FFFFFF; color: #000; min-height: 100vh; }
+:root { 
+    --lilac: #D9C7F2; 
+    --lilac-dark: #9B72CF; 
+    --focus: #0066cc; 
+    --line: #e8e4ee; 
+    --soft: #f5f0fc;
+    --success-bg: #E6F4EA; --success-fg: #137333;
+    --warn-bg: #FEF7E0; --warn-fg: #B06000;
+    --danger-bg: #FCE8E6; --danger-fg: #C5221F;
+    --bg-main: #F8F9FA;
+    --bg-card: #FFFFFF;
+    --text-main: #1F2937;
+    --text-muted: #6B7280;
+    --border-color: #E5E7EB;
+    --toolbar-bg: #F9FAFB;
+}
+
+body.dark-mode {
+    --bg-main: #111827;
+    --bg-card: #1F2937;
+    --text-main: #F9FAFB;
+    --text-muted: #9CA3AF;
+    --border-color: #374151;
+    --toolbar-bg: #1F2937;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+body { background-color: var(--bg-main); color: var(--text-main); min-height: 100vh; position: relative; transition: background 0.3s, color 0.3s; }
 a { color: inherit; }
 
+.login-card, main, .panel, .modal-box, header, nav, .notif, .stat {
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    border-color: var(--border-color);
+}
+
 /* ====================================================================
-   ##  SCHEDE DI ACCESSO: IDENTICHE ALL'ORIGINALE
+   ##  SCHEDA DI ACCESSO UNICA
    ==================================================================== */
 .center { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 24px; min-height: 100vh; padding: 24px 16px; }
-.login-card { background-color: #ffffff; padding: 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); width: 100%; max-width: 360px; }
-.login-card h2 { margin-bottom: 20px; color: #000; text-align: center; }
-.login-card .sub { text-align: center; font-size: 14px; color: #000; margin: -10px 0 20px; }
-.form-group { margin-bottom: 15px; }
-.form-group label { display: block; margin-bottom: 5px; color: #000; font-size: 14px; }
-.form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; color: #000; background: #fff; }
-.form-group input:focus, .form-group select:focus { outline: none; border-color: var(--focus); }
-.form-group input:disabled { background: #f2f2f2; color: #000; -webkit-text-fill-color: #000; opacity: 1; }
-.hint { font-size: 12px; color: #000; margin-top: 5px; }
-.msg { padding: 10px; border-radius: 4px; font-size: 13px; margin-bottom: 15px; color: #000; background: var(--soft); border: 1px solid var(--line); }
-.msg.err { color: #000; background: #fdf1f1; border-color: #f0d0d0; }
-.strength { height: 5px; background: #eee; border-radius: 3px; margin-top: 6px; overflow: hidden; }
-.strength div { height: 100%; width: 50%; background: var(--lilac); }
-.link, .forgot-password { display: block; text-align: center; margin-top: 15px; font-size: 12px; color: #000000; text-decoration: none; }
-.link:hover, .forgot-password:hover { text-decoration: underline; }
+.login-card { padding: 35px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05); width: 100%; max-width: 380px; border: 1px solid var(--border-color); }
+.login-card h2 { margin-bottom: 8px; text-align: center; font-weight: 600; font-size: 24px; }
+.login-card .sub { text-align: center; font-size: 14px; color: var(--text-muted); margin-bottom: 24px; }
+.form-group { margin-bottom: 18px; }
+.form-group label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+.form-group input, .form-group select, .form-group textarea { width: 100%; padding: 11px 14px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 14px; background: var(--bg-card); color: var(--text-main); transition: all 0.2s; }
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.15); }
+.form-group input:disabled { opacity: 0.7; }
+.hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.4; }
+.msg { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 18px; background: var(--soft); border: 1px solid var(--line); color: #1F2937; }
+.strength { height: 6px; background: var(--border-color); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.strength div { height: 100%; width: 50%; background: var(--lilac-dark); }
+.link, .forgot-password { display: block; text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); text-decoration: none; transition: color 0.2s; }
+.link:hover, .forgot-password:hover { color: var(--focus); text-decoration: underline; }
 
 /* ====================================================================
-   ##  BOTTONI
+   ##  BOTTONI STILIZZATI E DINAMICI
    ==================================================================== */
-.btn { display: inline-block; padding: 10px 16px; background-color: var(--lilac); color: #000; border: none; border-radius: 4px; font-size: 16px; cursor: pointer; text-decoration: none; text-align: center; }
-.btn:hover { background-color: var(--lilac); opacity: .9; }
-.btn.full { display: block; width: 100%; margin-top: 10px; }
-.btn.sec { background: #fff; color: #000; border: 1px solid var(--lilac-dark); }
-.btn.sec:hover { background: var(--soft); opacity: 1; }
-.btn.small { padding: 5px 10px; font-size: 14px; }
+.btn { display: inline-block; padding: 11px 18px; background: linear-gradient(135deg, #B79AE0 0%, #9B72CF 100%); color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; text-align: center; box-shadow: 0 2px 5px rgba(155, 114, 207, 0.3); transition: all 0.2s ease; }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(155, 114, 207, 0.4); opacity: .95; }
+.btn.full { display: block; width: 100%; margin-top: 12px; }
+.btn.sec { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: none; }
+.btn.sec:hover { background: var(--toolbar-bg); border-color: var(--lilac-dark); transform: none; }
+.btn.small { padding: 6px 12px; font-size: 13px; }
 
 /* ====================================================================
-   ##  AREE RISERVATE: STESSO LINGUAGGIO A SCHEDE
+   ##  AREE RISERVATE E HEADER CON AVATAR
    ==================================================================== */
-header { background: #fff; padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); border-top: 4px solid var(--lilac-dark); }
-header.admin { border-top-color: #000; }
-header h1 { font-size: 22px; color: #000; font-weight: normal; }
-header .who { font-size: 14px; color: #000; display: flex; align-items: center; gap: 12px; }
-nav { display: flex; gap: 6px; padding: 0 24px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-nav a { padding: 12px 16px; font-size: 16px; color: #000; text-decoration: none; border-bottom: 3px solid transparent; }
-nav a:hover { color: #000; }
-nav a.active { color: #000; border-bottom-color: var(--lilac-dark); }
-.badge { background: var(--lilac); color: #000; border-radius: 10px; padding: 1px 7px; font-size: 12px; margin-left: 6px; }
+header { background: var(--bg-card); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); border-top: 4px solid var(--lilac-dark); }
+header.admin { border-top-color: #111827; }
+header h1 { font-size: 20px; font-weight: 500; }
+header .who { font-size: 14px; display: flex; align-items: center; gap: 12px; }
 
-main { background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); padding: 28px; width: calc(100% - 32px); max-width: 1100px; margin: 24px auto; }
-h3.title { color: #000; margin-bottom: 20px; font-size: 22px; font-weight: normal; }
-.back { color: #000; font-size: 12px; margin-bottom: 14px; display: inline-block; text-decoration: none; }
+.avatar { width: 32px; height: 32px; background-color: var(--soft); color: var(--lilac-dark); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; border: 1px solid var(--lilac); }
+
+nav { display: flex; gap: 4px; padding: 0 28px; background: var(--bg-card); border-bottom: 1px solid var(--border-color); flex-wrap: wrap; }
+nav a { padding: 12px 18px; font-size: 15px; color: var(--text-muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 500; transition: color 0.2s; }
+nav a:hover { color: var(--text-main); }
+nav a.active { color: var(--lilac-dark); border-bottom-color: var(--lilac-dark); }
+.badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; }
+
+main { border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); padding: 32px; width: calc(100% - 32px); max-width: 1150px; margin: 28px auto; border: 1px solid var(--border-color); }
+h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
+.back { color: var(--focus); font-size: 13px; margin-bottom: 16px; display: inline-block; text-decoration: none; font-weight: 500; }
 .back:hover { text-decoration: underline; }
 
 /* ====================================================================
-   ##  FILTRI
+   ##  FILTRI E TOOLBAR
    ==================================================================== */
-.toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; align-items: flex-end; }
-.toolbar .f { display: flex; flex-direction: column; font-size: 14px; color: #000; gap: 5px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; align-items: flex-end; background: var(--toolbar-bg); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color); }
+.toolbar .f { display: flex; flex-direction: column; font-size: 13px; gap: 6px; font-weight: 500; }
 .toolbar .grow { flex: 1; }
-.toolbar input, .toolbar select { padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; min-width: 130px; color: #000; background: #fff; }
-.toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--focus); }
+.toolbar input, .toolbar select { padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 14px; min-width: 140px; background: var(--bg-card); color: var(--text-main); }
 
 /* ====================================================================
-   ##  TABELLE
+   ##  TABELLE E BADGE
    ==================================================================== */
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th { color: #000; text-align: left; padding: 10px; border-bottom: 2px solid var(--lilac-dark); font-weight: normal; white-space: nowrap; }
-td { padding: 10px; border-bottom: 1px solid var(--line); }
-tr:hover td { background: var(--soft); }
-td a.row { color: inherit; text-decoration: none; }
-td a.row:hover { color: #000; text-decoration: underline; }
-.pill { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; border: 1px solid var(--lilac-dark); color: #000; background: #fff; }
-.pill.ok { background: var(--lilac); color: #000; }
-.pill.warn { background: var(--soft); color: #000; }
-.pill.bad { border-color: #000; color: #000; }
+.table-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border-color); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+th { color: var(--text-muted); background: var(--toolbar-bg); padding: 12px 16px; border-bottom: 1px solid var(--border-color); font-weight: 600; white-space: nowrap; }
+td { padding: 14px 16px; border-bottom: 1px solid var(--border-color); }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--toolbar-bg); }
+td a.row { color: inherit; text-decoration: none; font-weight: 500; }
+td a.row:hover { color: var(--focus); text-decoration: underline; }
 
-/* ====================================================================
-   ##  PAGINAZIONE
-   ==================================================================== */
-.pager { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; font-size: 13px; color: #000; flex-wrap: wrap; gap: 8px; }
-.pager .btns { display: flex; gap: 4px; }
-.pager a { padding: 5px 11px; border: 1px solid #ccc; background: #fff; border-radius: 4px; text-decoration: none; color: #000; }
-.pager a:hover { border-color: var(--lilac-dark); }
-.pager a.cur { background: var(--lilac); color: #000; border-color: var(--lilac-dark); }
+.pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; border: 1px solid transparent; }
+.pill.ok { background: var(--success-bg); color: var(--success-fg); }
+.pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.pill.bad { background: var(--danger-bg); color: var(--danger-fg); }
+.pill.none { background: var(--border-color); color: var(--text-muted); border-style: dashed; }
 
 /* ====================================================================
    ##  NOTIFICHE
    ==================================================================== */
-.notif { border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); padding: 14px 18px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.notif.unread { border-left: 4px solid var(--lilac-dark); }
-.notif .meta { font-size: 12px; color: #000; margin-top: 4px; }
+.notif { border-radius: 8px; border: 1px solid var(--border-color); padding: 16px 20px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; transition: box-shadow 0.2s; }
+.notif.unread { border-left: 4px solid var(--lilac-dark); background: var(--toolbar-bg); }
+.notif .meta { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
 
 /* ====================================================================
-   ##  PANNELLI (FORM / DETTAGLIO)
+   ##  STATISTICHE E COMPONENTI
    ==================================================================== */
-.panel { background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); padding: 30px; max-width: 460px; }
-.panel .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
-dl.detail { display: grid; grid-template-columns: 140px 1fr; gap: 12px; font-size: 15px; }
-dl.detail dt { color: #000; }
-.check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #000; margin-bottom: 15px; }
-.panel:has(#dispositivo-form-missing:checked) #dispositivo-form-serial { background: #f2f2f2; opacity: .6; pointer-events: none; }
-.code-box { font-size: 26px; letter-spacing: 4px; text-align: center; background: var(--soft); border: 1px dashed var(--lilac-dark); padding: 14px; border-radius: 6px; color: #000; margin: 14px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat { border-radius: 10px; border: 1px solid var(--border-color); border-top: 4px solid var(--lilac-dark); padding: 16px 20px; }
+.stat b { display: block; font-size: 28px; font-weight: 600; margin-bottom: 4px; }
+.stat span { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+
+.panel { border-radius: 10px; border: 1px solid var(--border-color); padding: 32px; max-width: 500px; }
+.panel .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+
+.sent-toggle { display: none; }
+.req-block .result { display: none; }
+.req-block .sent-toggle:checked ~ .result { display: block; }
+.req-block .sent-toggle:checked ~ form { display: none; }
+
+/* Menu a tendina header dipendente */
+.head-menu { position: relative; }
+.head-menu h1 { cursor: pointer; outline: none; display: inline-block; padding: 4px 8px; border-radius: 6px; transition: background 0.2s; }
+.head-menu h1:hover { background: var(--border-color); }
+.head-menu .nav-drop { display: none; position: absolute; top: 100%; left: 0; min-width: 260px; background: var(--bg-card); border-radius: 8px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); border: 1px solid var(--border-color); z-index: 20; padding: 8px 0; margin-top: 4px; }
+.head-menu:hover .nav-drop, .head-menu:focus-within .nav-drop { display: block; }
+.head-menu .nav-drop a { display: block; padding: 10px 16px; color: var(--text-main); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.2s; }
+.head-menu .nav-drop a:hover { background: var(--toolbar-bg); }
+.head-menu .nav-drop a.active { background: var(--soft); color: var(--lilac-dark); }
+.head-menu .nav-cap { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
+
+/* Dark Mode Toggle (In basso a sinistra) */
+.dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
     </style>
 </head>
 <body>
 
-<!-- ######################################################################
-     ##  INDICE DELLE PAGINE (tutto in un solo file, solo HTML + CSS)
-     PAGINA 1  - ACCESSO: Admin Access / Employee Access
-     PAGINA 2  - CAMBIO PASSWORD OBBLIGATORIO (primo accesso admin)
-     PAGINA 3  - ATTIVAZIONE ACCOUNT DIPENDENTE (codice temporaneo)
-     PAGINA 4  - AREA DIPENDENTE: I miei dispositivi
-     PAGINA 5  - AREA DIPENDENTE: aggiungi / modifica dispositivo
-     PAGINA 6  - AREA ADMIN: elenco utenti
-     PAGINA 7  - AREA ADMIN: nuovo utente (senza password)
-     PAGINA 8  - AREA ADMIN: azzera password utente
-     PAGINA 9  - AREA ADMIN: dispositivi di un utente
-     PAGINA 10 - AREA ADMIN: elenco globale dispositivi con filtri
-     PAGINA 11 - AREA ADMIN: dettaglio dispositivo
-     PAGINA 12 - AREA ADMIN: centro notifiche (seriali mancanti)
-     ##
-     ##  Come si naviga: i link (es. href="#dipendente") mostrano la sezione
-     ##  con quell'id. Aprendo il file senza indirizzo si vede il login.
-     ###################################################################### -->
+<!-- INTERRUTTORE DARK MODE (In basso a sinistra) -->
+<div class="dark-mode-toggle" onclick="toggleDarkMode()">
+    🌙 <span>Modalità Scura</span>
+</div>
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 1  - ACCESSO: Admin Access / Employee Access              ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 1 - ACCESSO: Schermata Unica -->
 <section class="page" id="login">
 <div class="center">
-
     <div class="login-card">
-        <h2>Admin Access</h2>
-        <p class="sub">Area amministratore</p>
-        <form action="#cambio-password" method="GET">
-            <div class="form-group">
-                <label for="login-a-user">Username</label>
-                <input type="text" id="login-a-user" name="username" placeholder="inserisci il tuo username" required>
-            </div>
-            <div class="form-group">
-                <label for="login-a-pass">Password</label>
-                <input type="password" id="login-a-pass" placeholder="inserisci la password" required>
-            </div>
-            <a href="#cambio-password" class="btn full">Entra</a>
-        </form>
-        <a href="#cambio-password" class="link">Primo accesso admin (admin / admin)</a>
-        <a href="#login" class="link">Password dimenticata?</a>
-    </div>
-
-    <div class="login-card">
-        <h2>Employee Access</h2>
-        <p class="sub">Area dipendente</p>
+        <h2>Log In</h2>
+        <p class="sub">Inserisci le tue credenziali</p>
         <form action="#dipendente" method="GET">
             <div class="form-group">
-                <label for="login-e-user">Username</label>
-                <input type="text" id="login-e-user" name="username" placeholder="inserisci il tuo username" required>
+                <label for="login-user">Username</label>
+                <input type="text" id="login-user" name="username" placeholder="inserisci il tuo username" required>
             </div>
             <div class="form-group">
-                <label for="login-e-pass">Password</label>
-                <input type="password" id="login-e-pass" placeholder="inserisci la password">
-                <div class="hint">Primo accesso? Lascia vuota la password per attivare l'account.</div>
+                <label for="login-pass">Password</label>
+                <input type="password" id="login-pass" name="password" placeholder="inserisci la password">
+                <div class="hint">Primo accesso dipendente? Lascia vuota la password.</div>
             </div>
-            <a href="#dipendente" class="btn full">Entra</a>
+            <button type="submit" class="btn full">Entra</button>
         </form>
         <a href="#attivazione" class="link">Primo accesso: attiva il tuo account</a>
-        <a href="#login" class="link">Password dimenticata?</a>
+        <a href="#cambio-password" class="link">Cambio password obbligatorio (Admin)</a>
+        <a href="#password-dimenticata" class="link">Password dimenticata?</a>
     </div>
-
 </div>
 </section>
-<!-- FINE PAGINA 1 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 2  - CAMBIO PASSWORD OBBLIGATORIO (primo accesso admin)   ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA PASSWORD DIMENTICATA -->
+<section class="page" id="password-dimenticata">
+<div class="center">
+    <div class="login-card req-block" style="max-width: 420px;">
+        <input type="checkbox" id="forgot-sent" class="sent-toggle">
+        
+        <form action="#password-dimenticata" method="GET">
+            <h2>Recupero Password</h2>
+            <p class="sub">Invia una richiesta di reset all'amministratore</p>
+            <div class="msg info">Inserisci il tuo username. L'amministratore riceverà una notifica immediata e genererà un codice temporaneo di attivazione.</div>
+            <div class="form-group">
+                <label for="forgot-username">Username o Email</label>
+                <input type="text" id="forgot-username" name="username" placeholder="es. l.bianchi" required>
+            </div>
+            <div class="form-group">
+                <label for="forgot-reason">Motivo o note aggiuntive</label>
+                <textarea id="forgot-reason" name="reason" rows="3" placeholder="Es. Password smarrita..."></textarea>
+            </div>
+            <label for="forgot-sent" class="btn full" style="text-align: center; display: block; cursor: pointer;">Invia richiesta all'Admin</label>
+            <a href="#login" class="link">Torna al login</a>
+        </form>
+
+        <div class="result" style="text-align: center; padding: 10px 0;">
+            <h2 style="color: var(--success-fg); margin-bottom: 10px;">Richiesta Inviata!</h2>
+            <p class="sub">È stata inviata con successo una notifica al pannello dell'amministratore.</p>
+            <div class="actions" style="justify-content: center; margin-top: 20px;">
+                <a href="#login" class="btn full">Torna alla schermata di accesso</a>
+            </div>
+        </div>
+    </div>
+</div>
+</section>
+
+<!-- PAGINA 2 - CAMBIO PASSWORD OBBLIGATORIO -->
 <section class="page" id="cambio-password">
 <div class="center">
     <div class="login-card">
-        <h2>Cambio password obbligatorio</h2>
-        <p class="sub">Primo accesso con l'account <b>admin</b>: scegli una nuova password prima di usare l'applicazione.</p>
+        <h2>Cambio password</h2>
+        <p class="sub">Primo accesso con l'account <b>admin</b>: scegli una nuova password.</p>
         <form action="#admin-utenti" method="GET">
             <div class="form-group">
                 <label for="cambio-password-old">Password attuale</label>
@@ -221,20 +258,17 @@ dl.detail dt { color: #000; }
     </div>
 </div>
 </section>
-<!-- FINE PAGINA 2 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 3  - ATTIVAZIONE ACCOUNT DIPENDENTE (codice temporaneo)   ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 3 - ATTIVAZIONE ACCOUNT DIPENDENTE -->
 <section class="page" id="attivazione">
 <div class="center">
     <div class="login-card">
         <h2>Attivazione account</h2>
-        <p class="sub">Inserisci il codice temporaneo ricevuto dall'amministratore e scegli la tua password personale.</p>
+        <p class="sub">Inserisci il codice temporaneo e scegli la tua password.</p>
         <form action="#dipendente" method="GET">
             <div class="form-group">
                 <label for="attivazione-user">Username</label>
-                <input type="text" id="attivazione-user" name="username" placeholder="inserisci il tuo username" required>
+                <input type="text" id="attivazione-user" name="username" placeholder="il tuo username" required>
             </div>
             <div class="form-group">
                 <label for="attivazione-code">Codice temporaneo</label>
@@ -244,7 +278,7 @@ dl.detail dt { color: #000; }
                 <label for="attivazione-new">Nuova password</label>
                 <input type="password" id="attivazione-new" required>
                 <div class="strength"><div></div></div>
-                <div class="hint">Almeno 10 caratteri, con maiuscole, minuscole, numeri e simboli.</div>
+                <div class="hint">Almeno 10 caratteri con maiuscole, minuscole e numeri.</div>
             </div>
             <div class="form-group">
                 <label for="attivazione-conf">Conferma password</label>
@@ -256,22 +290,23 @@ dl.detail dt { color: #000; }
     </div>
 </div>
 </section>
-<!-- FINE PAGINA 3 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 4  - AREA DIPENDENTE: I miei dispositivi                  ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 4 - AREA DIPENDENTE: I miei dispositivi -->
 <section class="page" id="dipendente">
 <header>
-    <h1>Area Dipendente</h1>
-    <div class="who"><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="head-menu">
+        <h1 tabindex="0">Area Dipendente ▾</h1>
+        <div class="nav-drop">
+            <a href="#dipendente" class="active">I miei dispositivi</a>
+            <span class="nav-cap">Dettagli account</span>
+            <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
+            <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
+        </div>
+    </div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
-<nav>
-    <a href="#dipendente" class="active">I miei dispositivi</a>
-</nav>
 <main>
     <h3 class="title">I miei dispositivi</h3>
-
     <form class="toolbar" action="#dipendente" method="GET">
         <div class="f grow">Cerca nei miei beni<input type="text" name="q" placeholder="nome, modello, seriale..."></div>
         <div class="f">Categoria
@@ -289,34 +324,28 @@ dl.detail dt { color: #000; }
         <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr>
         <tr><td>Dell Latitude 7420</td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td><td><a href="#dispositivo-form" class="btn sec small">Modifica</a></td></tr>
         <tr><td>iPhone 14</td><td>Smartphone</td><td>A2882</td><td>F2LX9QK1</td><td><span class="pill ok">In uso</span></td><td><a href="#dispositivo-form" class="btn sec small">Modifica</a></td></tr>
-        <tr><td>Monitor Dell 24"</td><td>Monitor</td><td>P2422H</td><td>MN24-0457</td><td><span class="pill ok">In uso</span></td><td><a href="#dispositivo-form" class="btn sec small">Modifica</a></td></tr>
-        <tr><td>Xiaomi Redmi Note</td><td>Smartphone</td><td>Note 11</td><td><span class="pill bad">mancante</span></td><td><span class="pill ok">In uso</span></td><td><a href="#dispositivo-form" class="btn sec small">Modifica</a></td></tr>
     </table>
-    </div>
-
-    <div class="pager">
-        <span>1–4 di 4</span>
-        <div class="btns"><a href="#dipendente">‹</a><a href="#dipendente" class="cur">1</a><a href="#dipendente">›</a></div>
     </div>
 </main>
 </section>
-<!-- FINE PAGINA 4 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 5  - AREA DIPENDENTE: aggiungi / modifica dispositivo     ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 5 - AREA DIPENDENTE: aggiungi / modifica dispositivo -->
 <section class="page" id="dispositivo-form">
 <header>
-    <h1>Area Dipendente</h1>
-    <div class="who"><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="head-menu">
+        <h1 tabindex="0">Area Dipendente ▾</h1>
+        <div class="nav-drop">
+            <a href="#dipendente" class="active">I miei dispositivi</a>
+            <span class="nav-cap">Dettagli account</span>
+            <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
+            <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
+        </div>
+    </div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
-<nav>
-    <a href="#dipendente" class="active">I miei dispositivi</a>
-</nav>
 <main>
     <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
     <h3 class="title">Nuovo / modifica dispositivo</h3>
-
     <form class="panel" action="#dipendente" method="GET">
         <div class="form-group">
             <label for="dispositivo-form-name">Nome</label>
@@ -349,301 +378,247 @@ dl.detail dt { color: #000; }
     </form>
 </main>
 </section>
-<!-- FINE PAGINA 5 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 6  - AREA ADMIN: elenco utenti                            ## -->
-<!-- ###################################################################### -->
-<section class="page" id="admin-utenti">
-<header class="admin">
-    <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
-</header>
-<nav>
-    <a href="#admin-utenti" class="active">Utenti</a>
-    <a href="#admin-dispositivi">Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">1</span></a>
-</nav>
-<main>
-    <h3 class="title">Utenti</h3>
-
-    <form class="toolbar" action="#admin-utenti" method="GET">
-        <div class="f grow">Cerca per username / nome<input type="text" name="q"></div>
-        <a href="#admin-utenti" class="btn">Cerca</a>
-        <a href="#admin-nuovo-utente" class="btn sec">+ Nuovo utente</a>
-    </form>
-
-    <div class="table-wrap">
-    <table>
-        <tr><th>Username</th><th>Nome</th><th>Stato account</th><th>N. dispositivi</th><th>Azioni</th></tr>
-        <tr><td><a class="row" href="#admin-utente-dispositivi">m.rossi</a></td><td>Mario Rossi</td><td><span class="pill warn">In attesa di attivazione</span></td><td>0</td><td><a href="#admin-azzera-password" class="btn sec small">Azzera password</a></td></tr>
-        <tr><td><a class="row" href="#admin-utente-dispositivi">l.bianchi</a></td><td>Laura Bianchi</td><td><span class="pill ok">Attivo</span></td><td>4</td><td><a href="#admin-azzera-password" class="btn sec small">Azzera password</a></td></tr>
-        <tr><td><a class="row" href="#admin-utente-dispositivi">g.verdi</a></td><td>Giulia Verdi</td><td><span class="pill ok">Attivo</span></td><td>2</td><td><a href="#admin-azzera-password" class="btn sec small">Azzera password</a></td></tr>
-        <tr><td><a class="row" href="#admin-utente-dispositivi">p.neri</a></td><td>Paolo Neri</td><td><span class="pill ok">Attivo</span></td><td>2</td><td><a href="#admin-azzera-password" class="btn sec small">Azzera password</a></td></tr>
-        <tr><td><a class="row" href="#admin-utente-dispositivi">a.conti</a></td><td>Anna Conti</td><td><span class="pill ok">Attivo</span></td><td>2</td><td><a href="#admin-azzera-password" class="btn sec small">Azzera password</a></td></tr>
-    </table>
+<!-- PAGINA 6 - AREA DIPENDENTE: richiesta cambio credenziali -->
+<section class="page" id="richiesta-credenziali">
+<header>
+    <div class="head-menu">
+        <h1 tabindex="0">Area Dipendente ▾</h1>
+        <div class="nav-drop">
+            <a href="#dipendente">I miei dispositivi</a>
+            <span class="nav-cap">Dettagli account</span>
+            <a href="#richiesta-credenziali" class="active">Richiesta cambio credenziali</a>
+            <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
+        </div>
     </div>
-
-    <div class="pager">
-        <span>1–5 di 6</span>
-        <div class="btns"><a href="#admin-utenti">‹</a><a href="#admin-utenti" class="cur">1</a><a href="#admin-utenti">2</a><a href="#admin-utenti">›</a></div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+</header>
+<main>
+    <h3 class="title">Richiesta cambio credenziali</h3>
+    <div class="req-block">
+        <input type="checkbox" id="richiesta-credenziali-sent" class="sent-toggle">
+        <form class="panel" action="#richiesta-credenziali" method="GET">
+            <div class="msg info">La richiesta viene inviata all'amministratore. Se approvata, riceverai un codice temporaneo.</div>
+            <div class="form-group"><label>Username</label><input type="text" value="l.bianchi" disabled></div>
+            <div class="form-group"><label>Motivo</label><textarea rows="3" placeholder="Descrivi la motivazione"></textarea></div>
+            <div class="actions">
+                <label for="richiesta-credenziali-sent" class="btn">Invia richiesta</label>
+                <a href="#dipendente" class="btn sec">Annulla</a>
+            </div>
+        </form>
+        <div class="panel result">
+            <p><b>Richiesta inviata con successo.</b> ID: <b>RC-0007</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
+        </div>
     </div>
 </main>
 </section>
-<!-- FINE PAGINA 6 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 7  - AREA ADMIN: nuovo utente (senza password)            ## -->
-<!-- ###################################################################### -->
-<section class="page" id="admin-nuovo-utente">
+<!-- PAGINA 7 - AREA DIPENDENTE: richiesta nuovo dispositivo -->
+<section class="page" id="richiesta-dispositivo">
+<header>
+    <div class="head-menu">
+        <h1 tabindex="0">Area Dipendente ▾</h1>
+        <div class="nav-drop">
+            <a href="#dipendente">I miei dispositivi</a>
+            <span class="nav-cap">Dettagli account</span>
+            <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
+            <a href="#richiesta-dispositivo" class="active">Richiesta nuovo dispositivo</a>
+        </div>
+    </div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+</header>
+<main>
+    <h3 class="title">Richiesta nuovo dispositivo</h3>
+    <div class="req-block">
+        <input type="checkbox" id="richiesta-dispositivo-sent" class="sent-toggle">
+        <form class="panel" action="#richiesta-dispositivo" method="GET">
+            <div class="form-group"><label>Categoria</label><select><option>Notebook</option><option>Smartphone</option><option>Monitor</option></select></div>
+            <div class="form-group"><label>Modello o descrizione</label><input type="text" placeholder="es. Dell Latitude 5440" required></div>
+            <div class="actions">
+                <label for="richiesta-dispositivo-sent" class="btn">Invia richiesta</label>
+                <a href="#dipendente" class="btn sec">Annulla</a>
+            </div>
+        </form>
+        <div class="panel result">
+            <p><b>Richiesta inviata.</b> ID: <b>RD-0005</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
+        </div>
+    </div>
+</main>
+</section>
+
+<!-- PAGINA 8 - AREA ADMIN: utenti e sicurezza -->
+<section class="page" id="admin-utenti">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827">AD</div><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
-    <a href="#admin-dispositivi">Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">1</span></a>
+    <a href="#admin-dispositivi">Inventario</a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
+</nav>
+<main>
+    <h3 class="title">Utenti e sicurezza</h3>
+    <div class="stats">
+        <div class="stat"><b>6</b><span>Utenti totali</span></div>
+        <div class="stat"><b>2</b><span>Credenziali sicure</span></div>
+        <div class="stat"><b>3</b><span>Da correggere</span></div>
+        <div class="stat"><b>1</b><span>In attesa</span></div>
+    </div>
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Username</th><th>Nome</th><th>Stato account</th><th>Sicurezza</th><th>Dispositivi</th><th>Azioni</th></tr></thead>
+        <tbody>
+            <tr><td>m.rossi</td><td>Mario Rossi</td><td><span class="pill none">In attesa</span></td><td><span class="pill none">Non impostata</span></td><td>0</td><td><a href="#admin-utenti" class="btn small sec">Gestisci</a></td></tr>
+            <tr><td>l.bianchi</td><td>Laura Bianchi</td><td><span class="pill ok">Attivo</span></td><td><span class="pill ok">✓ Sicura</span></td><td>4</td><td><a href="#admin-utenti" class="btn small sec">Gestisci</a></td></tr>
+        </tbody>
+    </table>
+    </div>
+</main>
+</section>
+
+<!-- PAGINA 9 - AREA ADMIN: nuovo utente -->
+<section class="page" id="admin-nuovo-utente">
+<header class="admin">
+    <h1>Area Amministratore</h1>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827">AD</div><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
+</header>
+<nav>
+    <a href="#admin-utenti" class="active">Utenti</a>
+    <a href="#admin-dispositivi">Inventario</a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
     <h3 class="title">Nuovo utente</h3>
-
     <form class="panel" action="#admin-utenti" method="GET">
-        <div class="msg info">L'utente viene creato <b>senza password</b>. Verrà generato un codice temporaneo per il primo accesso.</div>
-        <div class="form-group">
-            <label for="admin-nuovo-utente-username">Username</label>
-            <input type="text" id="admin-nuovo-utente-username" name="username" required>
-        </div>
-        <div class="form-group">
-            <label for="admin-nuovo-utente-nome">Nome e cognome</label>
-            <input type="text" id="admin-nuovo-utente-nome" name="nome" required>
-        </div>
-        <div class="actions">
-            <a href="#admin-utenti" class="btn">Crea utente</a>
-            <a href="#admin-utenti" class="btn sec">Annulla</a>
-        </div>
+        <div class="form-group"><label>Username</label><input type="text" required></div>
+        <div class="form-group"><label>Nome e cognome</label><input type="text" required></div>
+        <div class="actions"><a href="#admin-utenti" class="btn">Crea utente</a><a href="#admin-utenti" class="btn sec">Annulla</a></div>
     </form>
-
-    <h3 class="title" style="margin-top:30px">Esito (schermata successiva alla creazione)</h3>
-    <div class="panel">
-        <p>Comunica a <b>Mario Rossi</b> lo username <b>m.rossi</b> e questo codice di attivazione temporaneo:</p>
-        <div class="code-box">ABC-123</div>
-        <p class="hint">Al primo accesso l'utente lascerà vuota la password, inserirà il codice e imposterà una password personale.</p>
-    </div>
 </main>
 </section>
-<!-- FINE PAGINA 7 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 8  - AREA ADMIN: azzera password utente                   ## -->
-<!-- ###################################################################### -->
-<section class="page" id="admin-azzera-password">
-<header class="admin">
-    <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
-</header>
-<nav>
-    <a href="#admin-utenti" class="active">Utenti</a>
-    <a href="#admin-dispositivi">Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">1</span></a>
-</nav>
-<main>
-    <a href="#admin-utenti" class="back">← Torna agli utenti</a>
-    <h3 class="title">Azzera password</h3>
-
-    <form class="panel" action="#admin-utenti" method="GET">
-        <p>Confermi l'azzeramento della password di <b>l.bianchi</b>?</p>
-        <p class="hint" style="margin-top:8px">Le sessioni attive verranno revocate e sarà richiesta una nuova attivazione con un nuovo codice temporaneo.</p>
-        <div class="actions">
-            <a href="#admin-utenti" class="btn">Azzera</a>
-            <a href="#admin-utenti" class="btn sec">Annulla</a>
-        </div>
-    </form>
-
-    <h3 class="title" style="margin-top:30px">Esito (schermata successiva)</h3>
-    <div class="panel">
-        <p>Sessioni revocate. Nuovo codice di attivazione per <b>l.bianchi</b>:</p>
-        <div class="code-box">K7M-4PQ</div>
-    </div>
-</main>
-</section>
-<!-- FINE PAGINA 8 -->
-
-<!-- ###################################################################### -->
-<!-- ## PAGINA 9  - AREA ADMIN: dispositivi di un utente                 ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 10 - AREA ADMIN: dispositivi utente -->
 <section class="page" id="admin-utente-dispositivi">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827">AD</div><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
-    <a href="#admin-dispositivi">Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">1</span></a>
+    <a href="#admin-dispositivi">Inventario</a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
-    <h3 class="title">Dispositivi di Laura Bianchi (l.bianchi)</h3>
-
+    <h3 class="title">Dispositivi utente</h3>
     <div class="table-wrap">
     <table>
         <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">Dell Latitude 7420</a></td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">iPhone 14</a></td><td>Smartphone</td><td>A2882</td><td>F2LX9QK1</td><td><span class="pill ok">In uso</span></td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">Monitor Dell 24"</a></td><td>Monitor</td><td>P2422H</td><td>MN24-0457</td><td><span class="pill ok">In uso</span></td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">Xiaomi Redmi Note</a></td><td>Smartphone</td><td>Note 11</td><td><span class="pill bad">mancante</span></td><td><span class="pill ok">In uso</span></td></tr>
+        <tr><td>Dell Latitude 7420</td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td></tr>
     </table>
-    </div>
-
-    <div class="pager">
-        <span>1–4 di 4</span>
-        <div class="btns"><a href="#admin-utente-dispositivi">‹</a><a href="#admin-utente-dispositivi" class="cur">1</a><a href="#admin-utente-dispositivi">›</a></div>
     </div>
 </main>
 </section>
-<!-- FINE PAGINA 9 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 10 - AREA ADMIN: elenco globale dispositivi con filtri    ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 11 - AREA ADMIN: inventario dispositivi -->
 <section class="page" id="admin-dispositivi">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827">AD</div><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
-    <a href="#admin-dispositivi" class="active">Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">1</span></a>
+    <a href="#admin-dispositivi" class="active">Inventario</a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
-    <h3 class="title">Tutti i dispositivi</h3>
-
-    <form class="toolbar" action="#admin-dispositivi" method="GET">
-        <div class="f">Username / nome<input type="text" name="q"></div>
-        <div class="f">Categoria
-            <select name="cat"><option value="">Tutte</option><option>Notebook</option><option>Smartphone</option><option>Monitor</option><option>Tablet</option><option>Stampante</option></select>
-        </div>
-        <div class="f">Modello<input type="text" name="model"></div>
-        <div class="f">Numero seriale<input type="text" name="serial"></div>
-        <div class="f">Stato
-            <select name="stato"><option value="">Tutti</option><option>In uso</option><option>In magazzino</option><option>In riparazione</option><option>Dismesso</option></select>
-        </div>
-        <div class="f">Assegnatario
-            <select name="owner"><option value="">Tutti</option><option>Laura Bianchi</option><option>Giulia Verdi</option><option>Paolo Neri</option><option>Anna Conti</option><option>Stefano Russo</option></select>
-        </div>
-        <a href="#admin-dispositivi" class="btn">Filtra</a>
-        <a href="#admin-dispositivi" class="btn sec">Azzera filtri</a>
-    </form>
-
+    <h3 class="title">Inventario dispositivi</h3>
+    <div class="stats">
+        <div class="stat"><b>12</b><span>Totali</span></div>
+        <div class="stat"><b>9</b><span>In uso</span></div>
+        <div class="stat"><b>1</b><span>Riparazione</span></div>
+        <div class="stat"><b>1</b><span>Seriale mancante</span></div>
+    </div>
     <div class="table-wrap">
     <table>
-        <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">Dell Latitude 7420</a></td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td><td>Laura Bianchi</td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">iPhone 14</a></td><td>Smartphone</td><td>A2882</td><td>F2LX9QK1</td><td><span class="pill ok">In uso</span></td><td>Laura Bianchi</td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">HP EliteBook 840</a></td><td>Notebook</td><td>EliteBook 840</td><td>HP840-778</td><td><span class="pill ok">In uso</span></td><td>Giulia Verdi</td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">iPad Air</a></td><td>Tablet</td><td>A2588</td><td>DMPT3KL2</td><td><span class="pill warn">In riparazione</span></td><td>Giulia Verdi</td></tr>
-        <tr><td><a class="row" href="#admin-dispositivo-dettaglio">Xiaomi Redmi Note</a></td><td>Smartphone</td><td>Note 11</td><td><span class="pill bad">mancante</span></td><td><span class="pill ok">In uso</span></td><td>Laura Bianchi</td></tr>
+        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th></tr></thead>
+        <tbody>
+            <tr><td>Dell Latitude 7420</td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td><td>Laura Bianchi</td></tr>
+            <tr><td>iPad Air</td><td>Tablet</td><td>A2588</td><td>DMPT3KL2</td><td><span class="pill warn">In riparazione</span></td><td>Giulia Verdi</td></tr>
+        </tbody>
     </table>
-    </div>
-
-    <div class="pager">
-        <span>1–5 di 12</span>
-        <div class="btns"><a href="#admin-dispositivi">‹</a><a href="#admin-dispositivi" class="cur">1</a><a href="#admin-dispositivi">2</a><a href="#admin-dispositivi">3</a><a href="#admin-dispositivi">›</a></div>
     </div>
 </main>
 </section>
-<!-- FINE PAGINA 10 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 11 - AREA ADMIN: dettaglio dispositivo                    ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 12 - AREA ADMIN: dettaglio dispositivo -->
 <section class="page" id="admin-dispositivo-dettaglio">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827">AD</div><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
-    <a href="#admin-dispositivi" class="active">Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">1</span></a>
+    <a href="#admin-dispositivi" class="active">Inventario</a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
-    <a href="#admin-dispositivi" class="back">← Torna ai dispositivi</a>
+    <a href="#admin-dispositivi" class="back">← Torna all'inventario</a>
     <h3 class="title">Dettaglio dispositivo</h3>
-
     <div class="panel">
         <dl class="detail">
             <dt>Nome</dt><dd>Xiaomi Redmi Note</dd>
             <dt>Categoria</dt><dd>Smartphone</dd>
-            <dt>Modello</dt><dd>Note 11</dd>
-            <dt>Seriale</dt><dd><span class="pill bad">mancante</span></dd>
             <dt>Stato</dt><dd><span class="pill ok">In uso</span></dd>
-            <dt>Assegnatario</dt><dd>Laura Bianchi (l.bianchi)</dd>
         </dl>
-        <div class="actions">
-            <a href="#admin-dispositivi" class="btn">Chiudi</a>
-        </div>
+        <div class="actions"><a href="#admin-dispositivi" class="btn">Chiudi</a></div>
     </div>
 </main>
 </section>
-<!-- FINE PAGINA 11 -->
 
-<!-- ###################################################################### -->
-<!-- ## PAGINA 12 - AREA ADMIN: centro notifiche (seriali mancanti)      ## -->
-<!-- ###################################################################### -->
+<!-- PAGINA 13 - AREA ADMIN: centro notifiche -->
 <section class="page" id="admin-notifiche">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827">AD</div><span>admin</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
-    <a href="#admin-dispositivi">Dispositivi</a>
-    <a href="#admin-notifiche" class="active">Notifiche<span class="badge">1</span></a>
+    <a href="#admin-dispositivi">Inventario</a>
+    <a href="#admin-notifiche" class="active">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
-    <h3 class="title">Centro notifiche — seriali mancanti</h3>
-
-    <form class="toolbar" action="#admin-notifiche" method="GET">
-        <div class="f">Stato
-            <select name="stato"><option value="">Tutte</option><option>Aperte</option><option>Risolte</option></select>
-        </div>
-        <a href="#admin-notifiche" class="btn">Filtra</a>
-        <a href="#admin-notifiche" class="btn sec">Segna tutte come lette</a>
-        <span style="margin-left:auto;font-size:13px;color:#000">Non lette: <b>1</b></span>
-    </form>
-
+    <h3 class="title">Centro notifiche</h3>
+    
     <div class="notif unread">
         <div>
-            <b>Laura Bianchi</b> (l.bianchi) ha segnalato il seriale mancante per <b>Xiaomi Redmi Note</b>
-            <div class="meta">2026-11-03 09:42 · <span class="pill warn">aperta</span> · <b>nuova</b></div>
+            <span class="pill bad">Password Dimenticata</span> <b>l.bianchi</b> ha segnalato lo smarrimento della password e richiede il reset.
+            <div class="meta">Adesso · <span class="pill warn">aperta</span> · <b>nuova</b></div>
         </div>
         <div>
-            <a href="#admin-notifiche" class="btn sec small">Segna come letta</a>
+            <a href="#admin-utenti" class="btn sec small">Genera Codice Reset</a>
             <a href="#admin-notifiche" class="btn small">Segna risolta</a>
         </div>
     </div>
 
-    <div class="notif">
+    <div class="notif unread">
         <div>
-            <b>Paolo Neri</b> (p.neri) ha segnalato il seriale mancante per <b>Stampante HP LaserJet</b>
-            <div class="meta">2026-10-28 15:10 · <span class="pill ok">risolta</span></div>
+            <span class="pill none">Cambio credenziali</span> <b>Laura Bianchi</b> (l.bianchi) ha inviato la richiesta <b>RC-0007</b>
+            <div class="meta">2026-11-06 09:12 · <span class="pill warn">aperta</span></div>
         </div>
         <div>
-            <a href="#admin-notifiche" class="btn small">Riapri</a>
+            <a href="#admin-utenti" class="btn sec small">Gestisci</a>
+            <a href="#admin-notifiche" class="btn small">Segna risolta</a>
         </div>
-    </div>
-
-    <div class="pager">
-        <span>1–2 di 2</span>
-        <div class="btns"><a href="#admin-notifiche">‹</a><a href="#admin-notifiche" class="cur">1</a><a href="#admin-notifiche">›</a></div>
     </div>
 </main>
 </section>
-<!-- FINE PAGINA 12 -->
 
+<!-- Collegamento al file JavaScript esterno -->
+<script src="esempio_credenziali.js"></script>
 </body>
 </html>
