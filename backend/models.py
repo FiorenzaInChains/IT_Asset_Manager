@@ -34,6 +34,6 @@ class Asset(db.Model):
     assigned_to = db.Column(db.String(110), nullable=True) #es. "alfrix"
     up_created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-def __repr__(self):
-            return f'<Asset {self.name} - {self.serial_number} - {self.status}>'
+    def __repr__(self):
+        return f'<Asset {self.name} - {self.serial_number} - {self.status}>'
 
