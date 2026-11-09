@@ -6,10 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
          loginForm.addEventListener("submit", async (e) => {
              e.preventDefault();
 
-             const usernameInput =
-document.getElementById("login-user").value.trim();
-             const passwordInput =
-document.getElementById("login-pass").value;
+             const usernameInput = document.getElementById("login-user").value.trim();
+             const passwordInput = document.getElementById("login-pass").value;
 
              try {
                  const response = aviatFetchLogin(usernameInput,
