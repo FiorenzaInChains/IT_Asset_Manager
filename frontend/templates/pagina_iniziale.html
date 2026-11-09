@@ -179,7 +179,12 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="login-card">
         <h2>Log In</h2>
         <p class="sub">Inserisci le tue credenziali</p>
-        <form action="#dipendente" method="GET">
+        
+        <!-- Div per mostrare gli errori di login -->
+        <div id="login-error" style="color: #C5221F; background: #FCE8E6; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px; display: none; text-align: center; font-weight: 500; border: 1px solid #C5221F;"></div>
+
+        <!-- Form modificato: niente action, solo id -->
+        <form id="login-form">
             <div class="form-group">
                 <label for="login-user">Username</label>
                 <input type="text" id="login-user" name="username" placeholder="inserisci il tuo username" required>
@@ -618,8 +623,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </main>
 </section>
 
-<!-- Collegamento al file JavaScript esterno -->
-<! -- <script src="esempio_credenziali.js"></script> />
-<script src="main.js"></script>
+<!-- Collegamento al file JavaScript esterno corretto -->
+<script src="/js/main.js"></script>
 </body>
 </html>
