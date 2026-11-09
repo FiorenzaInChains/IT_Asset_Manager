@@ -1,53 +1,72 @@
+// frontend/js/main.js
+
+// 1. Funzione per la Modalità Scura
+window.toggleDarkMode = function() {
+    document.body.classList.toggle('dark-mode');
+};
+
+// 2. Logica di Login
 document.addEventListener("DOMContentLoaded", () => {
-     const loginForm = document.querySelector("#login form"); //
-//Seleziona il form di login nella pagina
+    // Cerchiamo il form tramite l'ID che abbiamo appena aggiunto nell'HTML
+    const loginForm = document.getElementById("login-form");
+    const errorDiv = document.getElementById("login-error");
 
-     if (loginForm) {
-         loginForm.addEventListener("submit", async (e) => {
-             e.preventDefault();
+    if (loginForm) {
+        loginForm.addEventListener("submit", async (e) => {
+            // Blocca il comportamento di default (che ricaricherebbe la pagina)
+            e.preventDefault(); 
 
-             const usernameInput = document.getElementById("login-user").value.trim();
-             const passwordInput = document.getElementById("login-pass").value;
+            // Nasconde errori precedenti
+            if (errorDiv) errorDiv.style.display = "none";
 
-             try {
-                 const response = aviatFetchLogin(usernameInput,
-passwordInput);
-             } catch (error) {
-                 console.error("Errore di rete:", error);
-             }
-         });
-     }
+            const usernameInput = document.getElementById("login-user").value.trim();
+            const passwordInput = document.getElementById("login-pass").value;
+
+            // Chiamiamo la funzione di login
+            await aviatFetchLogin(usernameInput, passwordInput, errorDiv);
+        });
+    }
 });
 
-async function aviatFetchLogin(username, password) {
-     try {
-         const response = await fetch('http://localhost:5000/login', {
-             method: 'POST',
-           headers: {
-                 'Content-Type': 'application/json'
-             },
-             body: JSON.stringify({ username, password })
-         });
+// 3. Funzione Fetch (chiamata dal listener)
+async function aviatFetchLogin(username, password, errorDiv) {
+    try {
+        // Usiamo l'URL relativo '/login'. 
+        // Essendo la pagina servita da Flask su localhost:5000, lui capirà da solo.
+        const response = await fetch('/login', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ username, password })
+        });
 
-         const data = await response.json();
+        const data = await response.json();
 
-         if (response.ok) {
-             // Salvataggio sicuro del token JWT e delle info utente
-             localStorage.setItem("access_token", data.access_token);
-             localStorage.setItem("currentUser", username);
-             localStorage.setItem("userRole", data.role);
+        if (response.ok) {
+            // LOGIN EFFETTUATO
+            localStorage.setItem("access_token", data.access_token);
+            localStorage.setItem("currentUser", username);
+            localStorage.setItem("userRole", data.role);
 
-             // Gestione del routing basato sul hash o cambio pagina
-             if (data.role === 'admin') {
-                 window.location.hash = "admin-utenti";
-             } else {
-                 window.location.hash = "dipendente";
-             }
-         } else {
-             alert(data.error || "Credenziali non valide o accesso negato.");
-         }
-     } catch (error) {
-         console.error("Errore di connessione:", error);
-         alert("Impossibile connettersi al server del backend.");
-     }
+            // Reindirizzamento via Hash per far vedere la sezione corretta
+            if (data.role === 'admin') {
+                window.location.hash = "#admin-utenti";
+            } else {
+                window.location.hash = "#dipendente";
+            }
+        } else {
+            // ERRORE (es. 401 Unauthorized)
+            if (errorDiv) {
+                errorDiv.textContent = data.error || "Credenziali non valide o accesso negato.";
+                errorDiv.style.display = "block";
+            }
+        }
+    } catch (error) {
+        console.error("Errore di connessione:", error);
+        if (errorDiv) {
+            errorDiv.textContent = "Impossibile connettersi al server del backend.";
+            errorDiv.style.display = "block";
+        }
+    }
 }
