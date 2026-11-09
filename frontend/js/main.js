@@ -46,8 +46,7 @@ async function aviatFetchLogin(username, password) {
                  window.location.hash = "dipendente";
              }
          } else {
-             alert(data.error || "Credenziali non valide o accesso
-negato.");
+             alert(data.error || "Credenziali non valide o accesso negato.");
          }
      } catch (error) {
          console.error("Errore di connessione:", error);
