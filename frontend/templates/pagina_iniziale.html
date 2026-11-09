@@ -67,7 +67,7 @@ a { color: inherit; }
 .hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.4; }
 .msg { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 18px; background: var(--soft); border: 1px solid var(--line); color: #1F2937; }
 .strength { height: 6px; background: var(--border-color); border-radius: 3px; margin-top: 8px; overflow: hidden; }
-.strength div { height: 100%; width: 50%; background: var(--lilac-dark); }
+.strength div { height: 100%; width: 0%; background: var(--lilac-dark); }
 .link, .forgot-password { display: block; text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); text-decoration: none; transition: color 0.2s; }
 .link:hover, .forgot-password:hover { color: var(--focus); text-decoration: underline; }
 
@@ -95,7 +95,7 @@ nav { display: flex; gap: 4px; padding: 0 28px; background: var(--bg-card); bord
 nav a { padding: 12px 18px; font-size: 15px; color: var(--text-muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 500; transition: color 0.2s; }
 nav a:hover { color: var(--text-main); }
 nav a.active { color: var(--lilac-dark); border-bottom-color: var(--lilac-dark); }
-.badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; }
+.badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; display: none; }
 
 main { border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); padding: 32px; width: calc(100% - 32px); max-width: 1150px; margin: 28px auto; border: 1px solid var(--border-color); }
 h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
@@ -168,22 +168,20 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </head>
 <body>
 
-<!-- INTERRUTTORE DARK MODE (In basso a sinistra) -->
+<!-- INTERRUTTORE DARK MODE -->
 <div class="dark-mode-toggle" onclick="toggleDarkMode()">
     🌙 <span>Modalità Scura</span>
 </div>
 
-<!-- PAGINA 1 - ACCESSO: Schermata Unica -->
+<!-- PAGINA 1 - ACCESSO -->
 <section class="page" id="login">
 <div class="center">
     <div class="login-card">
         <h2>Log In</h2>
         <p class="sub">Inserisci le tue credenziali</p>
         
-        <!-- Div per mostrare gli errori di login -->
         <div id="login-error" style="color: #C5221F; background: #FCE8E6; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px; display: none; text-align: center; font-weight: 500; border: 1px solid #C5221F;"></div>
 
-        <!-- Form modificato: niente action, solo id -->
         <form id="login-form">
             <div class="form-group">
                 <label for="login-user">Username</label>
@@ -209,7 +207,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="login-card req-block" style="max-width: 420px;">
         <input type="checkbox" id="forgot-sent" class="sent-toggle">
         
-        <form action="#password-dimenticata" method="GET">
+        <form id="forgot-form">
             <h2>Recupero Password</h2>
             <p class="sub">Invia una richiesta di reset all'amministratore</p>
             <div class="msg info">Inserisci il tuo username. L'amministratore riceverà una notifica immediata e genererà un codice temporaneo di attivazione.</div>
@@ -221,7 +219,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <label for="forgot-reason">Motivo o note aggiuntive</label>
                 <textarea id="forgot-reason" name="reason" rows="3" placeholder="Es. Password smarrita..."></textarea>
             </div>
-            <label for="forgot-sent" class="btn full" style="text-align: center; display: block; cursor: pointer;">Invia richiesta all'Admin</label>
+            <button type="submit" class="btn full" style="cursor: pointer;">Invia richiesta all'Admin</button>
             <a href="#login" class="link">Torna al login</a>
         </form>
 
@@ -241,11 +239,11 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <div class="center">
     <div class="login-card">
         <h2>Cambio password</h2>
-        <p class="sub">Primo accesso con l'account <b>admin</b>: scegli una nuova password.</p>
-        <form action="#admin-utenti" method="GET">
+        <p class="sub">Primo accesso con l'account <b id="cambio-user-label">-</b>: scegli una nuova password.</p>
+        <form id="cambio-password-form">
             <div class="form-group">
                 <label for="cambio-password-old">Password attuale</label>
-                <input type="password" id="cambio-password-old" value="admin" disabled>
+                <input type="password" id="cambio-password-old" disabled>
             </div>
             <div class="form-group">
                 <label for="cambio-password-new">Nuova password</label>
@@ -257,7 +255,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <label for="cambio-password-conf">Conferma nuova password</label>
                 <input type="password" id="cambio-password-conf" required>
             </div>
-            <a href="#admin-utenti" class="btn full">Salva e continua</a>
+            <button type="submit" class="btn full">Salva e continua</button>
         </form>
         <a href="#login" class="link">Annulla</a>
     </div>
@@ -270,7 +268,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="login-card">
         <h2>Attivazione account</h2>
         <p class="sub">Inserisci il codice temporaneo e scegli la tua password.</p>
-        <form action="#dipendente" method="GET">
+        <form id="attivazione-form">
             <div class="form-group">
                 <label for="attivazione-user">Username</label>
                 <input type="text" id="attivazione-user" name="username" placeholder="il tuo username" required>
@@ -289,7 +287,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <label for="attivazione-conf">Conferma password</label>
                 <input type="password" id="attivazione-conf" required>
             </div>
-            <a href="#dipendente" class="btn full">Attiva account</a>
+            <button type="submit" class="btn full">Attiva account</button>
         </form>
         <a href="#login" class="link">Torna al login</a>
     </div>
@@ -308,27 +306,34 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who">
+        <div class="avatar" id="dipendente-avatar">-</div>
+        <span id="dipendente-username-display">-</span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <h3 class="title">I miei dispositivi</h3>
-    <form class="toolbar" action="#dipendente" method="GET">
-        <div class="f grow">Cerca nei miei beni<input type="text" name="q" placeholder="nome, modello, seriale..."></div>
+    <form class="toolbar" id="dipendente-search-form">
+        <div class="f grow">Cerca nei miei beni<input type="text" id="dipendente-filter-q" name="q" placeholder="nome, modello, seriale..."></div>
         <div class="f">Categoria
-            <select name="cat"><option value="">Tutte</option><option>Notebook</option><option>Smartphone</option><option>Monitor</option><option>Tablet</option><option>Stampante</option></select>
+            <select id="dipendente-filter-cat" name="cat"><option value="">Tutte</option><option>Notebook</option><option>Smartphone</option><option>Monitor</option><option>Tablet</option><option>Stampante</option></select>
         </div>
         <div class="f">Stato
-            <select name="stato"><option value="">Tutti</option><option>In uso</option><option>In magazzino</option><option>In riparazione</option><option>Dismesso</option></select>
+            <select id="dipendente-filter-stato" name="stato"><option value="">Tutti</option><option>In uso</option><option>In magazzino</option><option>In riparazione</option><option>Dismesso</option></select>
         </div>
-        <a href="#dipendente" class="btn">Cerca</a>
+        <button type="submit" class="btn">Cerca</button>
         <a href="#dispositivo-form" class="btn sec">+ Aggiungi dispositivo</a>
     </form>
 
     <div class="table-wrap">
     <table>
-        <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr>
-        <tr><td>Dell Latitude 7420</td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td><td><a href="#dispositivo-form" class="btn sec small">Modifica</a></td></tr>
-        <tr><td>iPhone 14</td><td>Smartphone</td><td>A2882</td><td>F2LX9QK1</td><td><span class="pill ok">In uso</span></td><td><a href="#dispositivo-form" class="btn sec small">Modifica</a></td></tr>
+        <thead>
+            <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr>
+        </thead>
+        <tbody id="dipendente-dispositivi-list">
+            <!-- Verrà popolato dinamicamente via JS -->
+        </tbody>
     </table>
     </div>
 </main>
@@ -346,12 +351,17 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who">
+        <div class="avatar" id="dipendente-form-avatar">-</div>
+        <span id="dipendente-form-user-display">-</span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
-    <h3 class="title">Nuovo / modifica dispositivo</h3>
-    <form class="panel" action="#dipendente" method="GET">
+    <h3 class="title" id="dispositivo-form-title">Nuovo / modifica dispositivo</h3>
+    <form class="panel" id="dispositivo-save-form">
+        <input type="hidden" id="dispositivo-form-id" name="id">
         <div class="form-group">
             <label for="dispositivo-form-name">Nome</label>
             <input type="text" id="dispositivo-form-name" name="name" required>
@@ -377,7 +387,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <select id="dispositivo-form-stato" name="stato"><option>In uso</option><option>In magazzino</option><option>In riparazione</option><option>Dismesso</option></select>
         </div>
         <div class="actions">
-            <a href="#dipendente" class="btn">Salva</a>
+            <button type="submit" class="btn">Salva</button>
             <a href="#dipendente" class="btn sec">Annulla</a>
         </div>
     </form>
@@ -396,23 +406,27 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who">
+        <div class="avatar" id="cred-avatar">-</div>
+        <span id="cred-user-display">-</span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <h3 class="title">Richiesta cambio credenziali</h3>
     <div class="req-block">
         <input type="checkbox" id="richiesta-credenziali-sent" class="sent-toggle">
-        <form class="panel" action="#richiesta-credenziali" method="GET">
+        <form class="panel" id="form-richiesta-credenziali">
             <div class="msg info">La richiesta viene inviata all'amministratore. Se approvata, riceverai un codice temporaneo.</div>
-            <div class="form-group"><label>Username</label><input type="text" value="l.bianchi" disabled></div>
-            <div class="form-group"><label>Motivo</label><textarea rows="3" placeholder="Descrivi la motivazione"></textarea></div>
+            <div class="form-group"><label>Username</label><input type="text" id="req-cred-username" disabled></div>
+            <div class="form-group"><label>Motivo</label><textarea id="req-cred-reason" rows="3" placeholder="Descrivi la motivazione"></textarea></div>
             <div class="actions">
-                <label for="richiesta-credenziali-sent" class="btn">Invia richiesta</label>
+                <button type="submit" class="btn">Invia richiesta</button>
                 <a href="#dipendente" class="btn sec">Annulla</a>
             </div>
         </form>
         <div class="panel result">
-            <p><b>Richiesta inviata con successo.</b> ID: <b>RC-0007</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <p><b>Richiesta inviata con successo.</b> ID: <b id="res-cred-id">-</b>, Stato: <span class="pill warn">In attesa</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
@@ -431,22 +445,26 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo" class="active">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
+    <div class="who">
+        <div class="avatar" id="disp-avatar">-</div>
+        <span id="disp-user-display">-</span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <h3 class="title">Richiesta nuovo dispositivo</h3>
     <div class="req-block">
         <input type="checkbox" id="richiesta-dispositivo-sent" class="sent-toggle">
-        <form class="panel" action="#richiesta-dispositivo" method="GET">
-            <div class="form-group"><label>Categoria</label><select><option>Notebook</option><option>Smartphone</option><option>Monitor</option></select></div>
-            <div class="form-group"><label>Modello o descrizione</label><input type="text" placeholder="es. Dell Latitude 5440" required></div>
+        <form class="panel" id="form-richiesta-dispositivo">
+            <div class="form-group"><label>Categoria</label><select id="req-disp-cat"><option>Notebook</option><option>Smartphone</option><option>Monitor</option></select></div>
+            <div class="form-group"><label>Modello o descrizione</label><input type="text" id="req-disp-model" placeholder="es. Dell Latitude 5440" required></div>
             <div class="actions">
-                <label for="richiesta-dispositivo-sent" class="btn">Invia richiesta</label>
+                <button type="submit" class="btn">Invia richiesta</button>
                 <a href="#dipendente" class="btn sec">Annulla</a>
             </div>
         </form>
         <div class="panel result">
-            <p><b>Richiesta inviata.</b> ID: <b>RD-0005</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <p><b>Richiesta inviata.</b> ID: <b id="res-disp-id">-</b>, Stato: <span class="pill warn">In attesa</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
@@ -462,22 +480,21 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche">0</span></a>
 </nav>
 <main>
     <h3 class="title">Utenti e sicurezza</h3>
     <div class="stats">
-        <div class="stat"><b>6</b><span>Utenti totali</span></div>
-        <div class="stat"><b>2</b><span>Credenziali sicure</span></div>
-        <div class="stat"><b>3</b><span>Da correggere</span></div>
-        <div class="stat"><b>1</b><span>In attesa</span></div>
+        <div class="stat"><b id="stat-total-users">0</b><span>Utenti totali</span></div>
+        <div class="stat"><b id="stat-secure-users">0</b><span>Credenziali sicure</span></div>
+        <div class="stat"><b id="stat-fix-users">0</b><span>Da correggere</span></div>
+        <div class="stat"><b id="stat-pending-users">0</b><span>In attesa</span></div>
     </div>
     <div class="table-wrap">
     <table>
         <thead><tr><th>Username</th><th>Nome</th><th>Stato account</th><th>Sicurezza</th><th>Dispositivi</th><th>Azioni</th></tr></thead>
-        <tbody>
-            <tr><td>m.rossi</td><td>Mario Rossi</td><td><span class="pill none">In attesa</span></td><td><span class="pill none">Non impostata</span></td><td>0</td><td><a href="#admin-utenti" class="btn small sec">Gestisci</a></td></tr>
-            <tr><td>l.bianchi</td><td>Laura Bianchi</td><td><span class="pill ok">Attivo</span></td><td><span class="pill ok">✓ Sicura</span></td><td>4</td><td><a href="#admin-utenti" class="btn small sec">Gestisci</a></td></tr>
+        <tbody id="admin-utenti-list">
+            <!-- Popolato dinamicamente da JavaScript -->
         </tbody>
     </table>
     </div>
@@ -493,15 +510,15 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-3">0</span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
     <h3 class="title">Nuovo utente</h3>
-    <form class="panel" action="#admin-utenti" method="GET">
-        <div class="form-group"><label>Username</label><input type="text" required></div>
-        <div class="form-group"><label>Nome e cognome</label><input type="text" required></div>
-        <div class="actions"><a href="#admin-utenti" class="btn">Crea utente</a><a href="#admin-utenti" class="btn sec">Annulla</a></div>
+    <form class="panel" id="admin-nuovo-utente-form">
+        <div class="form-group"><label>Username</label><input type="text" id="new-user-username" required></div>
+        <div class="form-group"><label>Nome e cognome</label><input type="text" id="new-user-fullname" required></div>
+        <div class="actions"><button type="submit" class="btn">Crea utente</button><a href="#admin-utenti" class="btn sec">Annulla</a></div>
     </form>
 </main>
 </section>
@@ -515,15 +532,17 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-4">0</span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
-    <h3 class="title">Dispositivi utente</h3>
+    <h3 class="title" id="admin-utente-disp-title">Dispositivi utente</h3>
     <div class="table-wrap">
     <table>
-        <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr>
-        <tr><td>Dell Latitude 7420</td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td></tr>
+        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr></thead>
+        <tbody id="admin-utente-dispositivi-list">
+            <!-- Popolato dinamicamente da JavaScript -->
+        </tbody>
     </table>
     </div>
 </main>
@@ -538,22 +557,21 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-5">0</span></a>
 </nav>
 <main>
     <h3 class="title">Inventario dispositivi</h3>
     <div class="stats">
-        <div class="stat"><b>12</b><span>Totali</span></div>
-        <div class="stat"><b>9</b><span>In uso</span></div>
-        <div class="stat"><b>1</b><span>Riparazione</span></div>
-        <div class="stat"><b>1</b><span>Seriale mancante</span></div>
+        <div class="stat"><b id="inv-stat-tot">0</b><span>Totali</span></div>
+        <div class="stat"><b id="inv-stat-uso">0</b><span>In uso</span></div>
+        <div class="stat"><b id="inv-stat-rip">0</b><span>Riparazione</span></div>
+        <div class="stat"><b id="inv-stat-err">0</b><span>Seriale mancante</span></div>
     </div>
     <div class="table-wrap">
     <table>
         <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th></tr></thead>
-        <tbody>
-            <tr><td>Dell Latitude 7420</td><td>Notebook</td><td>Latitude 7420</td><td>DL7420-001</td><td><span class="pill ok">In uso</span></td><td>Laura Bianchi</td></tr>
-            <tr><td>iPad Air</td><td>Tablet</td><td>A2588</td><td>DMPT3KL2</td><td><span class="pill warn">In riparazione</span></td><td>Giulia Verdi</td></tr>
+        <tbody id="admin-inventario-list">
+            <!-- Popolato dinamicamente da JavaScript -->
         </tbody>
     </table>
     </div>
@@ -569,16 +587,16 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-6">0</span></a>
 </nav>
 <main>
     <a href="#admin-dispositivi" class="back">← Torna all'inventario</a>
     <h3 class="title">Dettaglio dispositivo</h3>
     <div class="panel">
-        <dl class="detail">
-            <dt>Nome</dt><dd>Xiaomi Redmi Note</dd>
-            <dt>Categoria</dt><dd>Smartphone</dd>
-            <dt>Stato</dt><dd><span class="pill ok">In uso</span></dd>
+        <dl class="detail" id="admin-detail-content">
+            <dt>Nome</dt><dd id="det-name">-</dd>
+            <dt>Categoria</dt><dd id="det-cat">-</dd>
+            <dt>Stato</dt><dd id="det-status">-</dd>
         </dl>
         <div class="actions"><a href="#admin-dispositivi" class="btn">Chiudi</a></div>
     </div>
@@ -594,36 +612,17 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche" class="active">Notifiche<span class="badge">4</span></a>
+    <a href="#admin-notifiche" class="active">Notifiche<span class="badge" id="admin-badge-notifiche-7">0</span></a>
 </nav>
 <main>
     <h3 class="title">Centro notifiche</h3>
-    
-    <div class="notif unread">
-        <div>
-            <span class="pill bad">Password Dimenticata</span> <b>l.bianchi</b> ha segnalato lo smarrimento della password e richiede il reset.
-            <div class="meta">Adesso · <span class="pill warn">aperta</span> · <b>nuova</b></div>
-        </div>
-        <div>
-            <a href="#admin-utenti" class="btn sec small">Genera Codice Reset</a>
-            <a href="#admin-notifiche" class="btn small">Segna risolta</a>
-        </div>
-    </div>
-
-    <div class="notif unread">
-        <div>
-            <span class="pill none">Cambio credenziali</span> <b>Laura Bianchi</b> (l.bianchi) ha inviato la richiesta <b>RC-0007</b>
-            <div class="meta">2026-11-06 09:12 · <span class="pill warn">aperta</span></div>
-        </div>
-        <div>
-            <a href="#admin-utenti" class="btn sec small">Gestisci</a>
-            <a href="#admin-notifiche" class="btn small">Segna risolta</a>
-        </div>
+    <div id="admin-notifiche-container">
+        <!-- Verrà popolato dinamicamente via JS -->
     </div>
 </main>
 </section>
 
-<!-- Collegamento al file JavaScript esterno corretto -->
+<!-- Script JavaScript principale -->
 <script src="/js/main.js"></script>
 </body>
 </html>
