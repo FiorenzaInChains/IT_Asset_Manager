@@ -10,7 +10,7 @@ def create_app():
     # Configurazione URI SQL
     app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv(
         'DATABASE_URL',
-        'mysql+pymsql://root:password@db:3306/it-asset-manager'
+        'mysql+pymysql://root:password@db:3306/it-asset-manager'
     )
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     
