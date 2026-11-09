@@ -29,6 +29,7 @@ services:
     command: python app.py    # Comando avvio server Flask
     volumes:                  # Bind-mount per sviluppo locale, sincronizzazione locale dei dati con macchina host
       - ./backend:/app
+      - ./frontend:/frontend  # <-- AGGIUNTO QUI: mappa la cartella frontend nel container
     ports:                    # Esposizione porta server Flask
       - "5000:5000"
     env_file:                 # Caricamento variabili d'ambiente
