@@ -9,13 +9,17 @@
 /* ====================================================================
    ##  NAVIGAZIONE TRA LE PAGINE (senza JavaScript, con :target)
    ==================================================================== */
+/* Nasconde tutte le sezioni .page di default */
 .page { display: none; }
+/* Mostra solo la sezione il cui id corrisponde all'hash nell'URL (es. #dipendente) */
 .page:target { display: block; }
+/* Se non c'è alcun hash nell'URL, mostra di default la pagina di login */
 body:not(:has(.page:target)) #login { display: block; }
 
 /* ====================================================================
    ##  STILE BASE E MODALITÀ SCURA (DARK MODE)
    ==================================================================== */
+/* Variabili CSS per la modalità chiara */
 :root { 
     --lilac: #D9C7F2; 
     --lilac-dark: #9B72CF; 
@@ -33,6 +37,7 @@ body:not(:has(.page:target)) #login { display: block; }
     --toolbar-bg: #F9FAFB;
 }
 
+/* Override delle variabili CSS quando viene attivata la classe .dark-mode sul body */
 body.dark-mode {
     --bg-main: #111827;
     --bg-card: #1F2937;
@@ -67,7 +72,7 @@ a { color: inherit; }
 .hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.4; }
 .msg { padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 18px; background: var(--soft); border: 1px solid var(--line); color: #1F2937; }
 .strength { height: 6px; background: var(--border-color); border-radius: 3px; margin-top: 8px; overflow: hidden; }
-.strength div { height: 100%; width: 0%; background: var(--lilac-dark); }
+.strength div { height: 100%; width: 50%; background: var(--lilac-dark); }
 .link, .forgot-password { display: block; text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); text-decoration: none; transition: color 0.2s; }
 .link:hover, .forgot-password:hover { color: var(--focus); text-decoration: underline; }
 
@@ -95,7 +100,7 @@ nav { display: flex; gap: 4px; padding: 0 28px; background: var(--bg-card); bord
 nav a { padding: 12px 18px; font-size: 15px; color: var(--text-muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 500; transition: color 0.2s; }
 nav a:hover { color: var(--text-main); }
 nav a.active { color: var(--lilac-dark); border-bottom-color: var(--lilac-dark); }
-.badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; display: none; }
+.badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; }
 
 main { border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); padding: 32px; width: calc(100% - 32px); max-width: 1150px; margin: 28px auto; border: 1px solid var(--border-color); }
 h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
@@ -164,24 +169,59 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 
 /* Dark Mode Toggle (In basso a sinistra) */
 .dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+
+/* ====================================================================
+   ##  IMPORT / EXPORT EXCEL (toolbar sopra le tabelle + finestra drag&drop)
+   ==================================================================== */
+.table-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.modal-overlay { display: none; position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,0.45); align-items: center; justify-content: center; padding: 16px; }
+.modal-overlay.open { display: flex; }
+.modal-box { width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; border-radius: 12px; border: 1px solid var(--border-color); padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.25); }
+.modal-box h3 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+.modal-box .sub { font-size: 14px; color: var(--text-muted); margin-bottom: 18px; }
+.dropzone { border: 2px dashed var(--border-color); border-radius: 10px; background: var(--toolbar-bg); padding: 32px 16px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.dropzone:hover, .dropzone:focus-visible, .dropzone.dragover { border-color: var(--lilac-dark); outline: none; }
+.dropzone.dragover { background: var(--soft); color: #1F2937; }
+.dropzone .dz-icon { font-size: 32px; line-height: 1; margin-bottom: 8px; }
+.dropzone .dz-title { font-weight: 600; font-size: 15px; }
+.dropzone .dz-hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.dropzone.dragover .dz-hint { color: #4B5563; }
+.excel-status { margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; display: none; }
+.excel-status.show { display: block; }
+.excel-status.ok { background: var(--success-bg); color: var(--success-fg); }
+.excel-status.bad { background: var(--danger-bg); color: var(--danger-fg); }
+.excel-status.info { background: var(--warn-bg); color: var(--warn-fg); }
+.excel-preview { margin-top: 14px; display: none; }
+.excel-preview.show { display: block; }
+.excel-preview .table-wrap { max-height: 220px; overflow: auto; }
+.excel-preview td, .excel-preview th { padding: 8px 12px; font-size: 13px; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
     </style>
 </head>
 <body>
 
-<!-- INTERRUTTORE DARK MODE -->
+<!-- ====================================================================
+     PULSANTE FLOTTANTE DARK MODE
+     Richiama la funzione JS toggleDarkMode() per commutare i temi
+     ==================================================================== -->
 <div class="dark-mode-toggle" onclick="toggleDarkMode()">
     🌙 <span>Modalità Scura</span>
 </div>
 
-<!-- PAGINA 1 - ACCESSO -->
+<!-- ====================================================================
+     PAGINA 1 - ACCESSO: Schermata Unica (#login)
+     ==================================================================== -->
 <section class="page" id="login">
 <div class="center">
     <div class="login-card">
         <h2>Log In</h2>
         <p class="sub">Inserisci le tue credenziali</p>
         
+        <!-- Div dinamico: mostrato via JS in caso di errore di autenticazione -->
         <div id="login-error" style="color: #C5221F; background: #FCE8E6; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px; display: none; text-align: center; font-weight: 500; border: 1px solid #C5221F;"></div>
 
+        <!-- Form gestito via submit JS in background -->
         <form id="login-form">
             <div class="form-group">
                 <label for="login-user">Username</label>
@@ -194,6 +234,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             </div>
             <button type="submit" class="btn full">Entra</button>
         </form>
+        <!-- Navigazione rapida ad altre viste tramite hash CSS -->
         <a href="#attivazione" class="link">Primo accesso: attiva il tuo account</a>
         <a href="#cambio-password" class="link">Cambio password obbligatorio (Admin)</a>
         <a href="#password-dimenticata" class="link">Password dimenticata?</a>
@@ -201,12 +242,16 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </div>
 </section>
 
-<!-- PAGINA PASSWORD DIMENTICATA -->
+<!-- ====================================================================
+     PAGINA PASSWORD DIMENTICATA (#password-dimenticata)
+     ==================================================================== -->
 <section class="page" id="password-dimenticata">
 <div class="center">
     <div class="login-card req-block" style="max-width: 420px;">
+        <!-- Checkbox invisibile per alternare il form con la schermata di conferma -->
         <input type="checkbox" id="forgot-sent" class="sent-toggle">
         
+        <!-- Form invio richiesta recupero -->
         <form id="forgot-form">
             <h2>Recupero Password</h2>
             <p class="sub">Invia una richiesta di reset all'amministratore</p>
@@ -223,6 +268,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#login" class="link">Torna al login</a>
         </form>
 
+        <!-- Blocco dinamico esito: mostrato dopo l'invio della richiesta -->
         <div class="result" style="text-align: center; padding: 10px 0;">
             <h2 style="color: var(--success-fg); margin-bottom: 10px;">Richiesta Inviata!</h2>
             <p class="sub">È stata inviata con successo una notifica al pannello dell'amministratore.</p>
@@ -234,16 +280,19 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </div>
 </section>
 
-<!-- PAGINA 2 - CAMBIO PASSWORD OBBLIGATORIO -->
+<!-- ====================================================================
+     PAGINA 2 - CAMBIO PASSWORD OBBLIGATORIO (#cambio-password)
+     ==================================================================== -->
 <section class="page" id="cambio-password">
 <div class="center">
     <div class="login-card">
         <h2>Cambio password</h2>
-        <p class="sub">Primo accesso con l'account <b id="cambio-user-label">-</b>: scegli una nuova password.</p>
+        <!-- Segnaposto dinamico id="cambio-user-label" per mostrare lo username in uso -->
+        <p class="sub">Primo accesso con l'account <b id="cambio-user-label">admin</b>: scegli una nuova password.</p>
         <form id="cambio-password-form">
             <div class="form-group">
                 <label for="cambio-password-old">Password attuale</label>
-                <input type="password" id="cambio-password-old" disabled>
+                <input type="password" id="cambio-password-old" value="admin" disabled>
             </div>
             <div class="form-group">
                 <label for="cambio-password-new">Nuova password</label>
@@ -262,7 +311,9 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </div>
 </section>
 
-<!-- PAGINA 3 - ATTIVAZIONE ACCOUNT DIPENDENTE -->
+<!-- ====================================================================
+     PAGINA 3 - ATTIVAZIONE ACCOUNT DIPENDENTE (#attivazione)
+     ==================================================================== -->
 <section class="page" id="attivazione">
 <div class="center">
     <div class="login-card">
@@ -294,7 +345,9 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </div>
 </section>
 
-<!-- PAGINA 4 - AREA DIPENDENTE: I miei dispositivi -->
+<!-- ====================================================================
+     PAGINA 4 - AREA DIPENDENTE: I miei dispositivi (#dipendente)
+     ==================================================================== -->
 <section class="page" id="dipendente">
 <header>
     <div class="head-menu">
@@ -306,14 +359,12 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who">
-        <div class="avatar" id="dipendente-avatar">-</div>
-        <span id="dipendente-username-display">-</span>
-        <a href="#login" class="btn sec small">Esci</a>
-    </div>
+    <!-- Informazioni profilo utente collegate a segnaposto dinamici -->
+    <div class="who"><div class="avatar" id="dipendente-avatar">LB</div><span id="dipendente-username-display">l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <main>
     <h3 class="title">I miei dispositivi</h3>
+    <!-- Toolbar di ricerca/filtro collegata ai parametri di ricerca JS -->
     <form class="toolbar" id="dipendente-search-form">
         <div class="f grow">Cerca nei miei beni<input type="text" id="dipendente-filter-q" name="q" placeholder="nome, modello, seriale..."></div>
         <div class="f">Categoria
@@ -331,15 +382,18 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <thead>
             <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr>
         </thead>
+        <!-- Contenitore dinamico popolato con i dati dispositivi acquisiti in background -->
         <tbody id="dipendente-dispositivi-list">
-            <!-- Verrà popolato dinamicamente via JS -->
+            <!-- Righe inserite via JS -->
         </tbody>
     </table>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 5 - AREA DIPENDENTE: aggiungi / modifica dispositivo -->
+<!-- ====================================================================
+     PAGINA 5 - AREA DIPENDENTE: aggiungi / modifica dispositivo (#dispositivo-form)
+     ==================================================================== -->
 <section class="page" id="dispositivo-form">
 <header>
     <div class="head-menu">
@@ -351,15 +405,12 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who">
-        <div class="avatar" id="dipendente-form-avatar">-</div>
-        <span id="dipendente-form-user-display">-</span>
-        <a href="#login" class="btn sec small">Esci</a>
-    </div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <main>
     <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
     <h3 class="title" id="dispositivo-form-title">Nuovo / modifica dispositivo</h3>
+    <!-- Form unificato creazione/modifica: id nascosto per distinguere INSERT e UPDATE -->
     <form class="panel" id="dispositivo-save-form">
         <input type="hidden" id="dispositivo-form-id" name="id">
         <div class="form-group">
@@ -394,7 +445,9 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </main>
 </section>
 
-<!-- PAGINA 6 - AREA DIPENDENTE: richiesta cambio credenziali -->
+<!-- ====================================================================
+     PAGINA 6 - AREA DIPENDENTE: richiesta cambio credenziali (#richiesta-credenziali)
+     ==================================================================== -->
 <section class="page" id="richiesta-credenziali">
 <header>
     <div class="head-menu">
@@ -406,11 +459,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who">
-        <div class="avatar" id="cred-avatar">-</div>
-        <span id="cred-user-display">-</span>
-        <a href="#login" class="btn sec small">Esci</a>
-    </div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <main>
     <h3 class="title">Richiesta cambio credenziali</h3>
@@ -418,22 +467,25 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <input type="checkbox" id="richiesta-credenziali-sent" class="sent-toggle">
         <form class="panel" id="form-richiesta-credenziali">
             <div class="msg info">La richiesta viene inviata all'amministratore. Se approvata, riceverai un codice temporaneo.</div>
-            <div class="form-group"><label>Username</label><input type="text" id="req-cred-username" disabled></div>
+            <div class="form-group"><label>Username</label><input type="text" id="req-cred-username" value="l.bianchi" disabled></div>
             <div class="form-group"><label>Motivo</label><textarea id="req-cred-reason" rows="3" placeholder="Descrivi la motivazione"></textarea></div>
             <div class="actions">
                 <button type="submit" class="btn">Invia richiesta</button>
                 <a href="#dipendente" class="btn sec">Annulla</a>
             </div>
         </form>
+        <!-- Messaggio di esito con ID dinamico generato dal backend (es. RC-0007) -->
         <div class="panel result">
-            <p><b>Richiesta inviata con successo.</b> ID: <b id="res-cred-id">-</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <p><b>Richiesta inviata con successo.</b> ID: <b id="res-cred-id">RC-0007</b>, Stato: <span class="pill warn">In attesa</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 7 - AREA DIPENDENTE: richiesta nuovo dispositivo -->
+<!-- ====================================================================
+     PAGINA 7 - AREA DIPENDENTE: richiesta nuovo dispositivo (#richiesta-dispositivo)
+     ==================================================================== -->
 <section class="page" id="richiesta-dispositivo">
 <header>
     <div class="head-menu">
@@ -445,11 +497,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#richiesta-dispositivo" class="active">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who">
-        <div class="avatar" id="disp-avatar">-</div>
-        <span id="disp-user-display">-</span>
-        <a href="#login" class="btn sec small">Esci</a>
-    </div>
+    <div class="who"><div class="avatar">LB</div><span>l.bianchi</span><a href="#login" class="btn sec small">Esci</a></div>
 </header>
 <main>
     <h3 class="title">Richiesta nuovo dispositivo</h3>
@@ -464,14 +512,16 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             </div>
         </form>
         <div class="panel result">
-            <p><b>Richiesta inviata.</b> ID: <b id="res-disp-id">-</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <p><b>Richiesta inviata.</b> ID: <b id="res-disp-id">RD-0005</b>, Stato: <span class="pill warn">In attesa</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 8 - AREA ADMIN: utenti e sicurezza -->
+<!-- ====================================================================
+     PAGINA 8 - AREA ADMIN: utenti e sicurezza (#admin-utenti)
+     ==================================================================== -->
 <section class="page" id="admin-utenti">
 <header class="admin">
     <h1>Area Amministratore</h1>
@@ -480,28 +530,37 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche">0</span></a>
+    <!-- Badge conteggio notifiche aggiornabile via JS -->
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche">4</span></a>
 </nav>
 <main>
     <h3 class="title">Utenti e sicurezza</h3>
+    <!-- Blocco statistiche admin con ID per valori dinamici -->
     <div class="stats">
-        <div class="stat"><b id="stat-total-users">0</b><span>Utenti totali</span></div>
-        <div class="stat"><b id="stat-secure-users">0</b><span>Credenziali sicure</span></div>
-        <div class="stat"><b id="stat-fix-users">0</b><span>Da correggere</span></div>
-        <div class="stat"><b id="stat-pending-users">0</b><span>In attesa</span></div>
+        <div class="stat"><b id="stat-total-users">-</b><span>Utenti totali</span></div>
+        <div class="stat"><b id="stat-secure-users">-</b><span>Credenziali sicure</span></div>
+        <div class="stat"><b id="stat-fix-users">-</b><span>Da correggere</span></div>
+        <div class="stat"><b id="stat-pending-users">-</b><span>In attesa</span></div>
+    </div>
+    <div class="table-actions">
+        <button type="button" class="btn sec small" data-excel-download="utenti">⬇ Scarica Excel</button>
+        <button type="button" class="btn small" data-excel-upload="utenti">⬆ Carica Excel</button>
     </div>
     <div class="table-wrap">
     <table>
         <thead><tr><th>Username</th><th>Nome</th><th>Stato account</th><th>Sicurezza</th><th>Dispositivi</th><th>Azioni</th></tr></thead>
+        <!-- Elenco utenti dinamico gestito da JS -->
         <tbody id="admin-utenti-list">
-            <!-- Popolato dinamicamente da JavaScript -->
+            <!-- Righe caricate da background API -->
         </tbody>
     </table>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 9 - AREA ADMIN: nuovo utente -->
+<!-- ====================================================================
+     PAGINA 9 - AREA ADMIN: nuovo utente (#admin-nuovo-utente)
+     ==================================================================== -->
 <section class="page" id="admin-nuovo-utente">
 <header class="admin">
     <h1>Area Amministratore</h1>
@@ -510,7 +569,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-3">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
@@ -523,7 +582,9 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </main>
 </section>
 
-<!-- PAGINA 10 - AREA ADMIN: dispositivi utente -->
+<!-- ====================================================================
+     PAGINA 10 - AREA ADMIN: dispositivi utente (#admin-utente-dispositivi)
+     ==================================================================== -->
 <section class="page" id="admin-utente-dispositivi">
 <header class="admin">
     <h1>Area Amministratore</h1>
@@ -532,23 +593,28 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-4">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
     <h3 class="title" id="admin-utente-disp-title">Dispositivi utente</h3>
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr></thead>
+        <thead>
+            <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr>
+        </thead>
+        <!-- Dispositivi dello specifico utente selezionato -->
         <tbody id="admin-utente-dispositivi-list">
-            <!-- Popolato dinamicamente da JavaScript -->
+            <!-- Righe caricate via JS -->
         </tbody>
     </table>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 11 - AREA ADMIN: inventario dispositivi -->
+<!-- ====================================================================
+     PAGINA 11 - AREA ADMIN: inventario dispositivi (#admin-dispositivi)
+     ==================================================================== -->
 <section class="page" id="admin-dispositivi">
 <header class="admin">
     <h1>Area Amministratore</h1>
@@ -557,28 +623,36 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-5">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
     <h3 class="title">Inventario dispositivi</h3>
+    <!-- Statistiche generali dell'inventario hardware -->
     <div class="stats">
-        <div class="stat"><b id="inv-stat-tot">0</b><span>Totali</span></div>
-        <div class="stat"><b id="inv-stat-uso">0</b><span>In uso</span></div>
-        <div class="stat"><b id="inv-stat-rip">0</b><span>Riparazione</span></div>
-        <div class="stat"><b id="inv-stat-err">0</b><span>Seriale mancante</span></div>
+        <div class="stat"><b id="inv-stat-tot">-</b><span>Totali</span></div>
+        <div class="stat"><b id="inv-stat-uso">-</b><span>In uso</span></div>
+        <div class="stat"><b id="inv-stat-rip">-</b><span>Riparazione</span></div>
+        <div class="stat"><b id="inv-stat-err">-</b><span>Seriale mancante</span></div>
+    </div>
+    <div class="table-actions">
+        <button type="button" class="btn sec small" data-excel-download="inventario">⬇ Scarica Excel</button>
+        <button type="button" class="btn small" data-excel-upload="inventario">⬆ Carica Excel</button>
     </div>
     <div class="table-wrap">
     <table>
         <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th></tr></thead>
+        <!-- Tabella inventario completa dinamica -->
         <tbody id="admin-inventario-list">
-            <!-- Popolato dinamicamente da JavaScript -->
+            <!-- Righe caricate via JS -->
         </tbody>
     </table>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 12 - AREA ADMIN: dettaglio dispositivo -->
+<!-- ====================================================================
+     PAGINA 12 - AREA ADMIN: dettaglio dispositivo (#admin-dispositivo-dettaglio)
+     ==================================================================== -->
 <section class="page" id="admin-dispositivo-dettaglio">
 <header class="admin">
     <h1>Area Amministratore</h1>
@@ -587,11 +661,12 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-6">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge">4</span></a>
 </nav>
 <main>
     <a href="#admin-dispositivi" class="back">← Torna all'inventario</a>
     <h3 class="title">Dettaglio dispositivo</h3>
+    <!-- Scheda descrittiva con campi id valorizzabili dinamicamente -->
     <div class="panel">
         <dl class="detail" id="admin-detail-content">
             <dt>Nome</dt><dd id="det-name">-</dd>
@@ -603,7 +678,9 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </main>
 </section>
 
-<!-- PAGINA 13 - AREA ADMIN: centro notifiche -->
+<!-- ====================================================================
+     PAGINA 13 - AREA ADMIN: centro notifiche (#admin-notifiche)
+     ==================================================================== -->
 <section class="page" id="admin-notifiche">
 <header class="admin">
     <h1>Area Amministratore</h1>
@@ -612,17 +689,251 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche" class="active">Notifiche<span class="badge" id="admin-badge-notifiche-7">0</span></a>
+    <a href="#admin-notifiche" class="active">Notifiche<span class="badge" id="admin-badge-notifiche-2">4</span></a>
 </nav>
 <main>
     <h3 class="title">Centro notifiche</h3>
+    <!-- Contenitore dynamic-loading per la lista delle notifiche real-time -->
     <div id="admin-notifiche-container">
-        <!-- Verrà popolato dinamicamente via JS -->
+        <!-- Elementi div.notif caricati da background poller JS -->
     </div>
 </main>
 </section>
 
-<!-- Script JavaScript principale -->
+<!-- ====================================================================
+     FINESTRA CARICAMENTO EXCEL (drag & drop) - condivisa da Utenti e Inventario
+     ==================================================================== -->
+<div class="modal-overlay" id="excel-modal" role="dialog" aria-modal="true" aria-labelledby="excel-modal-title">
+    <div class="modal-box">
+        <h3 id="excel-modal-title">Carica file Excel</h3>
+        <p class="sub" id="excel-modal-sub"></p>
+        <div class="dropzone" id="excel-dropzone" role="button" tabindex="0" aria-label="Trascina qui un file Excel oppure premi per sceglierlo">
+            <div class="dz-icon">📄</div>
+            <div class="dz-title" id="excel-dz-title">Trascina qui il file Excel</div>
+            <div class="dz-hint">oppure clicca per sceglierlo · .xlsx, .xls, .csv · max 5 MB</div>
+        </div>
+        <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" hidden>
+        <div class="excel-status" id="excel-status" role="status" aria-live="polite"></div>
+        <div class="excel-preview" id="excel-preview"></div>
+        <div class="modal-actions">
+            <button type="button" class="btn sec" id="excel-cancel">Annulla</button>
+            <button type="button" class="btn" id="excel-confirm" disabled>Importa</button>
+        </div>
+    </div>
+</div>
+
+<!-- Libreria per leggere/scrivere file Excel (SheetJS) -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+/* ====================================================================
+   IMPORT / EXPORT EXCEL - sezione admin (Utenti e Inventario)
+   - Scarica: legge la tabella a schermo (qualunque dato ci abbia messo main.js)
+   - Carica: drag & drop o selezione file, controllo colonne, anteprima, conferma
+   - Conferma: se importUrl è valorizzato invia le righe al backend (POST JSON),
+     in ogni caso emette l'evento 'excel:import' su document.
+   ==================================================================== */
+(function () {
+    'use strict';
+
+    const TARGETS = {
+        utenti: {
+            label: 'Utenti', tbody: 'admin-utenti-list', file: 'utenti',
+            required: ['Username', 'Nome'], optional: ['Stato account', 'Sicurezza', 'Dispositivi'],
+            importUrl: null            // es. '/api/users/import' quando il backend è pronto
+        },
+        inventario: {
+            label: 'Inventario', tbody: 'admin-inventario-list', file: 'inventario',
+            required: ['Nome', 'Categoria', 'Modello', 'Seriale', 'Stato'], optional: ['Assegnatario'],
+            importUrl: null            // es. '/api/assets/import'
+        }
+    };
+    const MAX_BYTES = 5 * 1024 * 1024;
+
+    const $ = (id) => document.getElementById(id);
+    const modal = $('excel-modal'), dropzone = $('excel-dropzone'), fileInput = $('excel-file-input');
+    const statusBox = $('excel-status'), preview = $('excel-preview'), confirmBtn = $('excel-confirm');
+    let current = null;          // chiave del target aperto
+    let pendingRows = null;      // righe lette e validate
+
+    function setStatus(msg, kind) {
+        statusBox.textContent = msg || '';
+        statusBox.className = 'excel-status' + (msg ? ' show ' + kind : '');
+    }
+    function ensureLib() {
+        if (typeof XLSX === 'undefined') {
+            alert('Libreria Excel non caricata (controlla la connessione a internet).');
+            return false;
+        }
+        return true;
+    }
+
+    /* ---------------- DOWNLOAD ---------------- */
+    function downloadExcel(key) {
+        if (!ensureLib()) return;
+        const cfg = TARGETS[key];
+        const tbody = $(cfg.tbody);
+        const table = tbody.closest('table');
+        const heads = Array.from(table.tHead.rows[0].cells).map(c => c.textContent.trim());
+        const keep = heads.map((h, i) => (h && h.toLowerCase() !== 'azioni') ? i : -1).filter(i => i >= 0);
+
+        const aoa = [keep.map(i => heads[i])];
+        Array.from(tbody.rows).forEach(tr => {
+            if (tr.cells.length === 1 && tr.cells[0].colSpan > 1) return;      // riga "nessun elemento"
+            aoa.push(keep.map(i => {
+                const v = (tr.cells[i] ? tr.cells[i].textContent : '').trim();
+                return (heads[i] === 'Dispositivi' && /^\d+$/.test(v)) ? Number(v) : v;
+            }));
+        });
+
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = aoa[0].map((_, c) => ({ wch: Math.min(40, Math.max(10, ...aoa.map(r => String(r[c] ?? '').length + 2))) }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, cfg.label);
+        XLSX.writeFile(wb, cfg.file + '_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+    }
+
+    /* ---------------- UPLOAD ---------------- */
+    function resetModal() {
+        pendingRows = null;
+        confirmBtn.disabled = true;
+        fileInput.value = '';
+        preview.className = 'excel-preview';
+        preview.textContent = '';
+        setStatus('');
+        $('excel-dz-title').textContent = 'Trascina qui il file Excel';
+    }
+    function openModal(key) {
+        current = key;
+        const cfg = TARGETS[key];
+        $('excel-modal-title').textContent = 'Carica Excel: ' + cfg.label;
+        $('excel-modal-sub').textContent = 'Colonne obbligatorie: ' + cfg.required.join(', ') +
+            (cfg.optional.length ? ' · facoltative: ' + cfg.optional.join(', ') : '') + '.';
+        resetModal();
+        modal.classList.add('open');
+        dropzone.focus();
+    }
+    function closeModal() { modal.classList.remove('open'); current = null; resetModal(); }
+
+    function handleFile(file) {
+        if (!file || !current) return;
+        resetModal();
+        if (!/\.(xlsx|xls|csv)$/i.test(file.name)) { setStatus('Formato non supportato: usa .xlsx, .xls o .csv.', 'bad'); return; }
+        if (file.size > MAX_BYTES) { setStatus('File troppo grande (massimo 5 MB).', 'bad'); return; }
+        if (!ensureLib()) return;
+
+        $('excel-dz-title').textContent = file.name;
+        const reader = new FileReader();
+        reader.onerror = () => setStatus('Impossibile leggere il file.', 'bad');
+        reader.onload = (e) => {
+            try {
+                const wb = XLSX.read(e.target.result, { type: 'array' });
+                const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+                parseRows(raw);
+            } catch (err) {
+                console.error(err);
+                setStatus('File non valido o danneggiato.', 'bad');
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function parseRows(raw) {
+        const cfg = TARGETS[current];
+        const canon = {};
+        cfg.required.concat(cfg.optional).forEach(h => { canon[h.toLowerCase()] = h; });
+
+        if (!raw.length) { setStatus('Il file non contiene righe di dati.', 'bad'); return; }
+        const found = new Set(Object.keys(raw[0]).map(k => k.trim().toLowerCase()));
+        const missing = cfg.required.filter(h => !found.has(h.toLowerCase()));
+        if (missing.length) { setStatus('Colonne mancanti: ' + missing.join(', ') + '.', 'bad'); return; }
+
+        const rows = raw.map(r => {
+            const o = {};
+            Object.keys(r).forEach(k => { const c = canon[k.trim().toLowerCase()]; if (c) o[c] = String(r[k]).trim(); });
+            return o;
+        }).filter(o => Object.values(o).some(v => v !== ''));
+
+        const incomplete = rows.filter(o => cfg.required.some(h => !o[h])).length;
+        if (!rows.length) { setStatus('Nessuna riga valida trovata.', 'bad'); return; }
+
+        pendingRows = rows;
+        confirmBtn.disabled = false;
+        setStatus(rows.length + ' righe pronte per l\'importazione' +
+            (incomplete ? ' (' + incomplete + ' con campi obbligatori vuoti)' : '') + '.', incomplete ? 'info' : 'ok');
+        renderPreview(rows, cfg.required.concat(cfg.optional).filter(h => rows.some(o => h in o)));
+    }
+
+    function renderPreview(rows, cols) {
+        preview.textContent = '';
+        const wrap = document.createElement('div'); wrap.className = 'table-wrap';
+        const t = document.createElement('table');
+        const thead = t.createTHead().insertRow();
+        cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; thead.appendChild(th); });
+        const tb = t.createTBody();
+        rows.slice(0, 5).forEach(o => {
+            const tr = tb.insertRow();
+            cols.forEach(c => { tr.insertCell().textContent = o[c] || ''; });      // textContent: niente HTML iniettato
+        });
+        wrap.appendChild(t); preview.appendChild(wrap);
+        if (rows.length > 5) {
+            const p = document.createElement('div'); p.className = 'hint';
+            p.textContent = 'Anteprima delle prime 5 righe su ' + rows.length + '.';
+            preview.appendChild(p);
+        }
+        preview.classList.add('show');
+    }
+
+    async function confirmImport() {
+        if (!pendingRows || !current) return;
+        const cfg = TARGETS[current], key = current, rows = pendingRows;
+        document.dispatchEvent(new CustomEvent('excel:import', { detail: { target: key, rows } }));
+
+        if (!cfg.importUrl) {
+            setStatus(rows.length + ' righe lette. Nessun endpoint configurato: ascolta l\'evento "excel:import" o imposta importUrl.', 'info');
+            confirmBtn.disabled = true;
+            return;
+        }
+        confirmBtn.disabled = true;
+        setStatus('Invio in corso...', 'info');
+        try {
+            const res = await fetch(cfg.importUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('access_token') || '') },
+                body: JSON.stringify({ rows })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || ('Errore ' + res.status));
+            setStatus(data.message || 'Importazione completata.', 'ok');
+            document.dispatchEvent(new CustomEvent('excel:imported', { detail: { target: key } }));
+            setTimeout(closeModal, 1200);
+        } catch (err) {
+            setStatus('Importazione non riuscita: ' + err.message, 'bad');
+            confirmBtn.disabled = false;
+        }
+    }
+
+    /* ---------------- EVENTI ---------------- */
+    document.addEventListener('click', (e) => {
+        const d = e.target.closest('[data-excel-download]'); if (d) return downloadExcel(d.dataset.excelDownload);
+        const u = e.target.closest('[data-excel-upload]');   if (u) return openModal(u.dataset.excelUpload);
+    });
+    $('excel-cancel').addEventListener('click', closeModal);
+    confirmBtn.addEventListener('click', confirmImport);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) closeModal(); });
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+    fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+    ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
+    dropzone.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
+    // evita che il browser apra il file se viene rilasciato fuori dalla zona
+    ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, (e) => e.preventDefault()));
+})();
+</script>
+
+<!-- Inclusione dello script JS esterno principale -->
 <script src="/js/main.js"></script>
 </body>
 </html>
