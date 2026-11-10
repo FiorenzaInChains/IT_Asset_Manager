@@ -25,7 +25,7 @@ class Asset(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     asset_tag = db.Column(db.String(50), unique=True, nullable=False, index=True) #es. "ASSET-001" pc. "002"
-    serial_number = db.Column(db.String(100), unique=True, nullable=False)
+    serial_number = db.Column(db.String(100), unique=True, nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     warranty_until = db.Column(db.DateTime, nullable=True)
     asset_type = db.Column(db.String(50), nullable=False) #es. "PC"
