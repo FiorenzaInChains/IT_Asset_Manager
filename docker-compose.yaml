@@ -26,41 +26,43 @@ services:
       dockerfile: Dockerfile
     container_name: flask_backend
     restart: always
-    command: python app.py    # Comando avvio server Flask
-    volumes:                  # Bind-mount per sviluppo locale, sincronizzazione locale dei dati con macchina host
+    command: python app.py      # Comando avvio server Flask
+    volumes:                    # Bind-mount per sviluppo locale, sincronizzazione locale dei dati con macchina host
       - ./backend:/app
-      - ./frontend:/frontend  # <-- AGGIUNTO QUI: mappa la cartella frontend nel container
-    ports:                    # Esposizione porta server Flask
+      - ./frontend:/frontend    # Mappa la cartella frontend nel container
+    ports:                      # Esposizione porta server Flask
       - "5000:5000"
-    env_file:                 # Caricamento variabili d'ambiente
+    env_file:                   # Caricamento variabili d'ambiente
       - .env
-    environment:              # Variabili ambiente specifiche per container web (hostname e debug)
+    environment:                # Variabili ambiente specifiche per container web (hostname e debug)
       - DB_HOST=db
       - FLASK_DEBUG=1 
-    depends_on:               # Gestione ambiente. Flask si avvia solo se il servizio è sano ed operativo
+    depends_on:                 # Gestione ambiente. Flask si avvia solo se il servizio è sano ed operativo
       db:
         condition: service_healthy
     networks:
       - app-net
 
-  # --- SERVIZIO PHPMYADMIN ---
-  phpmyadmin:
+  phpmyadmin:                   # Pannello di controllo grafico per il DB
     image: phpmyadmin:latest
     container_name: phpmyadmin
     restart: always
     ports:
-      - "8080:80"             # Accessibile da http://localhost:8080
+      - "8080:80"               # Accessibile da http://localhost:8080
     environment:
-      PMA_HOST: db            # Si collega al container 'db'
+      PMA_HOST: db              # Si collega al container 'db'
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      # QUESTE DUE RIGHE RISOLVONO L'ERRORE DEI COOKIE SU HTTP
+      PMA_ABSOLUTE_URI: 'http://localhost:8080/'
+      PMA_COOKIE_SECURE: 'false'
     depends_on:
       - db
     networks:
       - app-net
 
-volumes:                      # Volumi persistenti globali
+volumes:                        # Volumi persistenti globali
   mysql_data:
 
-networks:                     # Reti isolate comunicazione tra container interni
+networks:                       # Reti isolate comunicazione tra container interni
   app-net:
     driver: bridge
