@@ -51,6 +51,8 @@ a { color: inherit; }
 .btn.sec { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: none; }
 .btn.sec:hover { background: var(--toolbar-bg); border-color: var(--lilac-dark); transform: none; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
+.btn.ok { background: linear-gradient(135deg, #34A853 0%, #137333 100%); }
+.btn.danger { background: linear-gradient(135deg, #EA4335 0%, #C5221F 100%); }
 
 header { background: var(--bg-card); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); border-top: 4px solid var(--lilac-dark); }
 header.admin { border-top-color: #111827; }
@@ -62,6 +64,8 @@ nav a { padding: 12px 18px; font-size: 15px; color: var(--text-muted); text-deco
 nav a:hover { color: var(--text-main); }
 nav a.active { color: var(--lilac-dark); border-bottom-color: var(--lilac-dark); }
 .badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; }
+.badge.warn { background: #F59E0B; color: #fff; }
+.badge.ok { background: #10B981; color: #fff; }
 
 main { border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); padding: 32px; width: calc(100% - 32px); max-width: 1150px; margin: 28px auto; border: 1px solid var(--border-color); }
 h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
@@ -110,6 +114,44 @@ tr:hover td { background: var(--toolbar-bg); }
 .head-menu .nav-cap { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
 
 .dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+
+/* ============================================================
+   Form inline "Aggiungi dispositivo" nell'inventario
+   ============================================================ */
+#admin-nuovo-dispositivo-box {
+    display: none;
+    background: var(--toolbar-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+}
+#admin-nuovo-dispositivo-box.open { display: block; }
+#admin-nuovo-dispositivo-box h4 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+.nuovo-dispositivo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; align-items: end; }
+.nuovo-dispositivo-grid .form-group { margin-bottom: 0; }
+.nuovo-dispositivo-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+
+/* ============================================================
+   Notifiche di assegnazione (area dipendente)
+   ============================================================ */
+.notif-card {
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    background: var(--bg-card);
+    border-left: 4px solid #F59E0B;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.notif-card.accepted { border-left-color: #10B981; }
+.notif-card.declined { border-left-color: #EF4444; }
+.notif-card h4 { font-size: 15px; font-weight: 600; margin: 0; }
+.notif-card .notif-meta { font-size: 13px; color: var(--text-muted); }
+.notif-card .notif-device-info { font-size: 14px; background: var(--toolbar-bg); padding: 10px 14px; border-radius: 6px; border: 1px solid var(--border-color); }
+.notif-card .notif-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     </style>
 </head>
 <body>
@@ -250,6 +292,14 @@ tr:hover td { background: var(--toolbar-bg); }
     <div class="who"><div class="avatar" id="dipendente-avatar" data-user-avatar>LB</div><span id="dipendente-username-display" data-user-name>l.bianchi</span><button class="btn sec small" onclick="logout()">Esci</button></div>
 </header>
 <main>
+    <div id="dipendente-notifiche-wrap" style="display:none;">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
+            <h3 class="title" style="margin:0;">📩 Dispositivi da confermare</h3>
+            <span class="badge warn" id="dipendente-notifiche-count">0</span>
+        </div>
+        <div id="dipendente-notifiche-list"></div>
+    </div>
+
     <h3 class="title">I miei dispositivi</h3>
     <form class="toolbar" id="dipendente-search-form">
         <div class="f grow">Cerca nei miei beni<input type="text" id="dipendente-filter-q" name="q" placeholder="nome, modello, seriale..."></div>
@@ -462,8 +512,57 @@ tr:hover td { background: var(--toolbar-bg); }
             <input type="file" id="excel-file" accept=".xlsx, .xls" style="display:none;" onchange="importaExcel()">
             <button class="btn sec" onclick="document.getElementById('excel-file').click()">Importa Excel</button>
             <button class="btn sec" onclick="esportaExcel()">Esporta Excel</button>
+            <button type="button" class="btn" id="toggle-nuovo-dispositivo">+ Aggiungi dispositivo</button>
         </div>
     </div>
+
+    <div id="admin-nuovo-dispositivo-box">
+        <h4>Aggiungi un nuovo dispositivo</h4>
+        <div id="nuovo-dispositivo-message" style="font-weight:500; margin-bottom:12px;"></div>
+        <form id="admin-nuovo-dispositivo-form">
+            <div class="nuovo-dispositivo-grid">
+                <div class="form-group">
+                    <label for="nd-name">Nome</label>
+                    <input type="text" id="nd-name" name="name" placeholder="es. Laptop ufficio" required>
+                </div>
+                <div class="form-group">
+                    <label for="nd-cat">Categoria</label>
+                    <select id="nd-cat" name="cat">
+                        <option>Notebook</option><option>Smartphone</option><option>Monitor</option>
+                        <option>Tablet</option><option>Stampante</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="nd-model">Modello</label>
+                    <input type="text" id="nd-model" name="model" placeholder="es. Dell Latitude 5440" required>
+                </div>
+                <div class="form-group">
+                    <label for="nd-serial">Numero seriale</label>
+                    <input type="text" id="nd-serial" name="serial" placeholder="es. SN-123456">
+                </div>
+                <div class="form-group">
+                    <label for="nd-dipendente">Assegna a dipendente</label>
+                    <select id="nd-dipendente" name="dipendente">
+                        <option value="">-- Nessuno (in magazzino) --</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="nd-stato">Stato</label>
+                    <select id="nd-stato" name="stato">
+                        <option>In uso</option>
+                        <option>In magazzino</option>
+                        <option>In riparazione</option>
+                        <option>Dismesso</option>
+                    </select>
+                </div>
+            </div>
+            <div class="nuovo-dispositivo-actions">
+                <button type="submit" class="btn">Salva dispositivo</button>
+                <button type="button" class="btn sec" id="annulla-nuovo-dispositivo">Annulla</button>
+            </div>
+        </form>
+    </div>
+
     <div id="import-message" style="font-weight:500; margin-bottom:15px;"></div>
     <div class="stats">
         <div class="stat"><b id="inv-stat-tot">-</b><span>Totali</span></div>
@@ -523,5 +622,333 @@ tr:hover td { background: var(--toolbar-bg); }
 </section>
 
 <script src="/js/main.js"></script>
+<script>
+/* ============================================================
+ *  FLUSSO ASSEGNAZIONE CON ACCETTAZIONE DIPENDENTE
+ *  (versione robusta: prova diverse chiavi/structure per utenti)
+ * ============================================================ */
+
+(function () {
+    'use strict';
+
+    // Chiavi candidate: lo script prova a leggere gli utenti da ognuna
+    const USER_KEYS = ['utenti', 'users', 'seed_users', 'seedUsers', 'dipendenti', 'accounts'];
+    const DISP_KEYS = ['dispositivi', 'devices', 'seed_devices', 'seedDevices'];
+    const ASG_KEY   = 'assegnazioni';
+
+    // ---- Utility di lettura robusta -----------------------------------
+    function parseSafe(s) {
+        try { return JSON.parse(s); } catch (e) { return null; }
+    }
+
+    function leggiArray(chiaviCandidate) {
+        for (const k of chiaviCandidate) {
+            const raw = localStorage.getItem(k);
+            if (!raw) continue;
+            const parsed = parseSafe(raw);
+            if (Array.isArray(parsed)) return parsed;
+            // a volte la struttura è { items: [...] } o { data: [...] }
+            if (parsed && Array.isArray(parsed.items))  return parsed.items;
+            if (parsed && Array.isArray(parsed.data))   return parsed.data;
+            if (parsed && Array.isArray(parsed.list))   return parsed.list;
+        }
+        return [];
+    }
+
+    function scriviArray(chiaviCandidate, valore) {
+        // scrive sulla PRIMA chiave esistente, altrimenti sulla prima in assoluto
+        for (const k of chiaviCandidate) {
+            if (localStorage.getItem(k) !== null) {
+                localStorage.setItem(k, JSON.stringify(valore));
+                return k;
+            }
+        }
+        localStorage.setItem(chiaviCandidate[0], JSON.stringify(valore));
+        return chiaviCandidate[0];
+    }
+
+    // ---- Estrae username/ruolo/nome da un oggetto utente di qualsiasi forma
+    function utenteUsername(u) {
+        return u.username || u.user || u.login || u.id || u.email || '';
+    }
+    function utenteNomeCompleto(u) {
+        if (u.fullname) return u.fullname;
+        if (u.nome_completo) return u.nome_completo;
+        if (u.name) return u.name;
+        const n = u.nome || u.firstname || u.firstName || '';
+        const c = u.cognome || u.lastname || u.lastName || '';
+        return (n + ' ' + c).trim() || utenteUsername(u);
+    }
+    function utenteIsAdmin(u) {
+        const r = (u.ruolo || u.role || u.tipo || '').toString().toLowerCase();
+        return r === 'admin' || r === 'amministratore' || u.isAdmin === true;
+    }
+
+    // ---- Utente corrente ----------------------------------------------
+    function getUtenteCorrente() {
+        return sessionStorage.getItem('utenteLoggato')
+            || localStorage.getItem('utenteLoggato')
+            || localStorage.getItem('currentUser')
+            || 'l.bianchi';
+    }
+
+    // ================================================================
+    //  FORM ADMIN
+    // ================================================================
+    function apriForm() {
+        const box = document.getElementById('admin-nuovo-dispositivo-box');
+        if (!box) return;
+        box.classList.add('open');
+        popolaSelectDipendenti();
+        const input = document.getElementById('nd-name');
+        if (input) input.focus();
+    }
+    function chiudiForm() {
+        const box = document.getElementById('admin-nuovo-dispositivo-box');
+        if (box) box.classList.remove('open');
+    }
+    function toggleForm() {
+        const box = document.getElementById('admin-nuovo-dispositivo-box');
+        if (!box) return;
+        if (box.classList.contains('open')) chiudiForm();
+        else apriForm();
+    }
+
+    function popolaSelectDipendenti() {
+        const sel = document.getElementById('nd-dipendente');
+        if (!sel) return;
+
+        const utenti = leggiArray(USER_KEYS);
+        sel.innerHTML = '<option value="">-- Nessuno (in magazzino) --</option>';
+
+        if (!utenti.length) {
+            const opt = document.createElement('option');
+            opt.disabled = true;
+            opt.textContent = '— Nessun utente trovato in localStorage —';
+            sel.appendChild(opt);
+            console.warn('[assegna] Nessun utente trovato. Chiavi provate:', USER_KEYS);
+            return;
+        }
+
+        utenti
+            .filter(u => u && !utenteIsAdmin(u))
+            .forEach(u => {
+                const username = utenteUsername(u);
+                const nome = utenteNomeCompleto(u);
+                const opt = document.createElement('option');
+                opt.value = username;
+                opt.textContent = nome + (username && username !== nome ? ' (' + username + ')' : '');
+                sel.appendChild(opt);
+            });
+
+        if (sel.options.length === 1) {
+            const opt = document.createElement('option');
+            opt.disabled = true;
+            opt.textContent = '— Nessun dipendente trovato —';
+            sel.appendChild(opt);
+        }
+    }
+
+    // ================================================================
+    //  NOTIFICHE DIPENDENTE
+    // ================================================================
+    function renderNotificheDipendente() {
+        const wrap = document.getElementById('dipendente-notifiche-wrap');
+        const list = document.getElementById('dipendente-notifiche-list');
+        const countEl = document.getElementById('dipendente-notifiche-count');
+        if (!wrap || !list) return;
+
+        const utente = getUtenteCorrente();
+        const assegnazioni = leggiArray([ASG_KEY])
+            .filter(a => String(a.dipendente) === String(utente) && a.stato === 'in_attesa');
+
+        const dispositivi = leggiArray(DISP_KEYS);
+
+        if (assegnazioni.length === 0) {
+            wrap.style.display = 'none';
+            list.innerHTML = '';
+            if (countEl) countEl.textContent = '0';
+            return;
+        }
+
+        wrap.style.display = 'block';
+        if (countEl) countEl.textContent = assegnazioni.length;
+        list.innerHTML = '';
+
+        assegnazioni.forEach(a => {
+            const disp = dispositivi.find(d => String(d.id) === String(a.dispositivoId));
+            if (!disp) return;
+            const card = document.createElement('div');
+            card.className = 'notif-card';
+            card.innerHTML = `
+                <h4>📦 Nuovo dispositivo assegnato</h4>
+                <div class="notif-meta">Assegnato il ${new Date(a.creatoIl).toLocaleString('it-IT')}</div>
+                <div class="notif-device-info">
+                    <b>${escapeHtml(disp.name || disp.nome || 'Senza nome')}</b><br>
+                    ${escapeHtml(disp.cat || disp.categoria || '')} ${escapeHtml(disp.model || disp.modello || '')}
+                    ${disp.serial || disp.seriale ? ' — S/N: ' + escapeHtml(disp.serial || disp.seriale) : ''}
+                </div>
+                <div class="notif-actions">
+                    <button type="button" class="btn ok" data-action="accept" data-asg-id="${a.id}">✓ Accetta</button>
+                    <button type="button" class="btn danger" data-action="decline" data-asg-id="${a.id}">✗ Declina</button>
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({
+            '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+        }[c]));
+    }
+
+    function gestisciRisposta(asgId, azione) {
+        const assegnazioni = leggiArray([ASG_KEY]);
+        const idx = assegnazioni.findIndex(a => a.id === asgId);
+        if (idx === -1) return;
+
+        const assegnazione = assegnazioni[idx];
+        const dispositivi = leggiArray(DISP_KEYS);
+        const disp = dispositivi.find(d => String(d.id) === String(assegnazione.dispositivoId));
+
+        if (azione === 'accept') {
+            if (disp) {
+                disp.assegnatario = assegnazione.dipendente;
+                disp.user = assegnazione.dipendente;
+                disp.stato = 'In uso';
+                disp.dataAssegnazione = new Date().toISOString().slice(0, 16).replace('T', ' ');
+                delete disp.inAttesaPer;
+                scriviArray(DISP_KEYS, dispositivi);
+            }
+            assegnazione.stato = 'accettata';
+        } else {
+            if (disp) {
+                disp.assegnatario = '';
+                disp.user = '';
+                disp.stato = 'In magazzino';
+                disp.dataAssegnazione = '';
+                delete disp.inAttesaPer;
+                scriviArray(DISP_KEYS, dispositivi);
+            }
+            assegnazione.stato = 'declinata';
+        }
+        assegnazione.rispostoIl = new Date().toISOString();
+        scriviArray([ASG_KEY], assegnazioni);
+
+        renderNotificheDipendente();
+        if (typeof window.renderDipendenteDispositivi === 'function') {
+            try { window.renderDipendenteDispositivi(); } catch (_) {}
+        } else {
+            window.dispatchEvent(new Event('storage'));
+        }
+        if (azione === 'accept') {
+            setTimeout(() => { location.hash = '#dipendente'; }, 400);
+        }
+    }
+
+    // ================================================================
+    //  BIND
+    // ================================================================
+    document.addEventListener('DOMContentLoaded', function () {
+        const btnToggle = document.getElementById('toggle-nuovo-dispositivo');
+        if (btnToggle) btnToggle.addEventListener('click', toggleForm);
+
+        const btnAnnulla = document.getElementById('annulla-nuovo-dispositivo');
+        if (btnAnnulla) btnAnnulla.addEventListener('click', chiudiForm);
+
+        if (location.hash === '#dipendente') renderNotificheDipendente();
+
+        document.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            const asgId = btn.getAttribute('data-asg-id');
+            const action = btn.getAttribute('data-action');
+            if (!asgId) return;
+            if (action === 'accept') gestisciRisposta(asgId, 'accept');
+            else if (action === 'decline') gestisciRisposta(asgId, 'decline');
+        });
+    });
+
+    window.addEventListener('hashchange', function () {
+        chiudiForm();
+        if (location.hash === '#dipendente') renderNotificheDipendente();
+    });
+
+    // ================================================================
+    //  SUBMIT FORM ADMIN
+    // ================================================================
+    document.addEventListener('submit', function (e) {
+        if (!e.target || e.target.id !== 'admin-nuovo-dispositivo-form') return;
+        e.preventDefault();
+
+        const msgBox = document.getElementById('nuovo-dispositivo-message');
+        msgBox.textContent = '';
+        msgBox.style.color = '';
+
+        const nome    = document.getElementById('nd-name').value.trim();
+        const cat     = document.getElementById('nd-cat').value;
+        const modello = document.getElementById('nd-model').value.trim();
+        const seriale = document.getElementById('nd-serial').value.trim();
+        const dipId   = document.getElementById('nd-dipendente').value;
+        let   stato   = document.getElementById('nd-stato').value;
+
+        if (!nome || !modello) {
+            msgBox.style.color = 'var(--danger-fg)';
+            msgBox.textContent = 'Nome e modello sono obbligatori.';
+            return;
+        }
+
+        const dispositivi = leggiArray(DISP_KEYS);
+        const nuovoId = 'd_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+
+        const nuovoDisp = {
+            id: nuovoId,
+            name: nome,
+            cat: cat,
+            model: modello,
+            serial: seriale,
+            stato: dipId ? 'In attesa' : stato,
+            assegnatario: '',
+            user: '',
+            assegnatoA: '',
+            dataAssegnazione: ''
+        };
+
+        if (dipId) nuovoDisp.inAttesaPer = dipId;
+
+        dispositivi.push(nuovoDisp);
+        scriviArray(DISP_KEYS, dispositivi);
+
+        if (dipId) {
+            const assegnazioni = leggiArray([ASG_KEY]);
+            assegnazioni.push({
+                id: 'asg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                dispositivoId: nuovoId,
+                dipendente: dipId,
+                stato: 'in_attesa',
+                creatoIl: new Date().toISOString(),
+                rispostoIl: null
+            });
+            scriviArray([ASG_KEY], assegnazioni);
+            msgBox.style.color = 'var(--success-fg)';
+            msgBox.textContent = 'Dispositivo creato. Inviata richiesta di assegnazione a ' + dipId + '. Attende conferma.';
+        } else {
+            msgBox.style.color = 'var(--success-fg)';
+            msgBox.textContent = 'Dispositivo aggiunto in magazzino.';
+        }
+
+        e.target.reset();
+
+        if (typeof window.renderInventario === 'function') {
+            try { window.renderInventario(); } catch (_) {}
+        } else if (typeof window.renderAdminInventario === 'function') {
+            try { window.renderAdminInventario(); } catch (_) {}
+        } else {
+            window.dispatchEvent(new Event('storage'));
+        }
+    });
+})();
+</script>
 </body>
 </html>
