@@ -1,346 +1,701 @@
-// ====================================================================
-// ## 1. GESTIONE MODALITÀ SCURA (DARK MODE)
-// ====================================================================
+// frontend/js/main.js
+
+// ---------------------------------------------------------------------
+// 0. UTILITY DI BASE
+// ---------------------------------------------------------------------
+
+/**
+ * Funzione di sicurezza: converte i caratteri speciali HTML in entità.
+ * Serve a prevenire attacchi XSS (Cross-Site Scripting) quando inseriamo
+ * dati che arrivano dal database (es. nomi utenti o dispositivi) dentro l'HTML.
+ */
+function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/**
+ * Restituisce gli header HTTP necessari per le chiamate API.
+ * Include il token JWT salvato (se presente) e, di default, imposta il 
+ * Content-Type a JSON (tranne quando carichiamo file, es. Excel).
+ */
+function getAuthHeader(includeJson = true) {
+    const token = localStorage.getItem('access_token');
+    const headers = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    return headers;
+}
+
+/**
+ * Associa uno stato testuale (es. "In uso") a una classe CSS (es. "ok", "warn").
+ * Usata per colorare i "badge" (le pillole colorate) nelle tabelle.
+ */
+function getPillClass(stato) {
+    if (!stato) return 'none';
+    const s = String(stato).toLowerCase().trim();
+    // Stati verdi (positivi)
+    if (['attivo', 'in uso', 'ok', 'sicura', 'risolta', 'disponibile'].includes(s)) return 'ok';
+    // Stati gialli (in attesa / avvisi)
+    if (['in attesa', 'in riparazione', 'da verificare', 'warn', 'aperta', 'pendente'].includes(s)) return 'warn';
+    // Stati rossi (negativi / problemi)
+    if (['dismesso', 'smarrito', 'mancante', 'bad', 'errore', 'non attivo'].includes(s)) return 'bad';
+    return 'none';
+}
+
+/**
+ * Wrapper (involucro) attorno alla funzione nativa "fetch".
+ * Aggiunge in automatico gli header di autenticazione a ogni chiamata API.
+ * Intercetta l'errore 401 (Non Autorizzato) e forza il logout se la sessione è scaduta.
+ */
+async function apiFetch(url, options = {}) {
+    const opts = { ...options };
+    opts.headers = { ...getAuthHeader(), ...(options.headers || {}) };
+    // Se stiamo inviando un file (FormData), NON dobbiamo impostare il Content-Type JSON
+    if (opts.body instanceof FormData) delete opts.headers['Content-Type'];
+
+    const res = await fetch(url, opts);
+    if (res.status === 401) {
+        logout(); // Sessione scaduta -> esce
+        throw new Error('Sessione scaduta. Effettua di nuovo il login.');
+    }
+    return res;
+}
+
+// ---------------------------------------------------------------------
+// 1. DARK MODE (Modalità Scura)
+// ---------------------------------------------------------------------
+
+// Attiva/disattiva la modalità scura e salva la scelta nel browser
 window.toggleDarkMode = function() {
     document.body.classList.toggle('dark-mode');
-    const isDark = document.body.classList.contains('dark-mode');
-    localStorage.setItem('darkMode', isDark ? 'enabled' : 'disabled');
+    localStorage.setItem('darkMode', document.body.classList.contains('dark-mode') ? 'enabled' : 'disabled');
 };
 
-// ====================================================================
-// ## 2. GESTIONE AUTENTICAZIONE E UTILITY TOKEN
-// ====================================================================
-function getAuthHeader() {
-    const token = localStorage.getItem("access_token");
-    return token ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+// All'avvio, controlla se l'utente aveva attivato la modalità scura in precedenza
+function ripristinaDarkMode() {
+    if (localStorage.getItem('darkMode') === 'enabled') document.body.classList.add('dark-mode');
 }
 
+// ---------------------------------------------------------------------
+// 2. AUTENTICAZIONE E SICUREZZA
+// ---------------------------------------------------------------------
+
+// Definiamo quali pagine sono accessibili senza login (pubbliche)
+const PAGINE_PUBBLICHE = ['#login', '#attivazione', '#password-dimenticata', '#cambio-password'];
+// Pagine visibili solo all'Admin
+const PAGINE_ADMIN = ['#admin-utenti', '#admin-dispositivi', '#admin-notifiche', '#admin-nuovo-utente', '#admin-utente-dispositivi', '#admin-dispositivo-dettaglio'];
+// Pagine visibili solo ai dipendenti
+const PAGINE_DIPENDENTE = ['#dipendente', '#dispositivo-form', '#richiesta-credenziali', '#richiesta-dispositivo'];
+
+/**
+ * Controlla se l'utente è loggato e se ha i permessi per vedere la pagina richiesta.
+ * Se un dipendente prova ad andare in una pagina admin, lo rispedisce indietro.
+ */
 function checkAuthAndRole() {
-    const token = localStorage.getItem("access_token");
-    const role = localStorage.getItem("userRole");
-    const currentHash = window.location.hash || '#login';
+    const token = localStorage.getItem('access_token');
+    const role = localStorage.getItem('userRole');
+    const hash = window.location.hash || '#login';
 
-    // Se l'utente non è autenticato e cerca di accedere a un'area protetta
-    if (!token && currentHash !== '#login' && currentHash !== '#attivazione' && currentHash !== '#password-dimenticata') {
-        window.location.hash = '#login';
-        return false;
-    }
-    return { token, role, currentHash };
+    // Se la pagina è pubblica, lascialo passare
+    if (PAGINE_PUBBLICHE.includes(hash)) return { token, role, hash };
+    
+    // Se non c'è il token, rimanda al login
+    if (!token) { window.location.hash = '#login'; return null; }
+    
+    // Se un non-admin prova ad andare in pagine admin, mandalo nell'area dipendente
+    if (PAGINE_ADMIN.includes(hash) && role !== 'admin') { window.location.hash = '#dipendente'; return null; }
+    
+    // Se un admin finisce in pagine dipendente, mandalo nell'area admin
+    if (PAGINE_DIPENDENTE.includes(hash) && role === 'admin') { window.location.hash = '#admin-utenti'; return null; }
+
+    return { token, role, hash }; // Tutto ok
 }
 
+/**
+ * Esegue il logout: cancella i dati salvati nel browser, svuota i campi 
+ * di login per sicurezza e rimanda l'utente alla schermata di accesso.
+ */
 function logout() {
-    localStorage.clear();
+    const token = localStorage.getItem('access_token');
+    // (Opzionale) avvisa il backend di invalidare il token, se esiste un endpoint apposito
+    if (token) fetch('/logout', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } }).catch(() => {});
+    
+    // Cancella i dati della sessione dal browser
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('currentUser');
+    localStorage.removeItem('userRole');
+    
+    // Svuota i campi del form di login (per evitare che il browser mostri le vecchie credenziali)
+    const loginUser = document.getElementById('login-user');
+    const loginPass = document.getElementById('login-pass');
+    const loginError = document.getElementById('login-error');
+    if (loginUser) loginUser.value = '';
+    if (loginPass) loginPass.value = '';
+    if (loginError) loginError.style.display = 'none';
+
+    // Torna alla pagina di login
     window.location.hash = '#login';
 }
+// Rende la funzione accessibile dall'esterno (es. onclick="logout()" nell'HTML)
+window.logout = logout;
 
-// ====================================================================
-// ## 3. FUNZIONI DI POPOLAMENTO DATI (GET IN BACKGROUND)
-// ====================================================================
-
-// --- HEADER E PROFILO ---
+/**
+ * Aggiorna le iniziali e il nome utente nell'header di ogni pagina.
+ * Cerca elementi con l'attributo "data-user-avatar" o "data-user-name".
+ */
 function aggiornaHeaderUtente() {
-    const username = localStorage.getItem("currentUser") || "Utente";
+    const username = localStorage.getItem('currentUser') || 'Utente';
     const initials = username.substring(0, 2).toUpperCase();
-
-    // Aggiorna gli avatar e gli username nell'area dipendente
-    ['dipendente-avatar', 'dipendente-form-avatar', 'cred-avatar', 'disp-avatar'].forEach(id => {
+    
+    // Aggiorna tutti gli avatar (cerchi con le iniziali)
+    document.querySelectorAll('[data-user-avatar]').forEach(el => el.textContent = initials);
+    // Retrocompatibilità con vecchi ID
+    ['dipendente-avatar', 'dipendente-form-avatar', 'cred-avatar', 'disp-avatar', 'admin-avatar'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.textContent = initials;
     });
 
-    ['dipendente-username-display', 'dipendente-form-user-display', 'cred-user-display', 'disp-user-display', 'req-cred-username'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) {
-            if (el.tagName === 'INPUT') el.value = username;
-            else el.textContent = username;
-        }
+    // Aggiorna tutti i campi di testo o input con lo username
+    document.querySelectorAll('[data-user-name]').forEach(el => {
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.value = username;
+        else el.textContent = username;
     });
 }
 
-// --- AREA DIPENDENTE: I MIEI DISPOSITIVI ---
-async function caricaDispositiviDipendente() {
-    const tbody = document.getElementById("dipendente-dispositivi-list");
+// ---------------------------------------------------------------------
+// 3. LOGIN
+// ---------------------------------------------------------------------
+
+/**
+ * Invia le credenziali al backend per fare il login.
+ * Se la risposta è positiva (200 OK), salva il token e reindirizza l'utente.
+ */
+async function aviatFetchLogin(username, password, errorDiv) {
+    try {
+        const response = await fetch('/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+
+        // Legge la risposta come testo (per evitare crash se il server risponde con HTML)
+        const textData = await response.text();
+        let data = {};
+        try { 
+            data = JSON.parse(textData); 
+        } catch { 
+            throw new Error('Errore interno del server: risposta non valida.'); 
+        }
+
+        if (response.ok) {
+            // Login riuscito: salva i dati nel browser
+            localStorage.setItem("access_token", data.access_token);
+            localStorage.setItem("currentUser", username);
+            localStorage.setItem("userRole", data.role);
+            
+            // Reindirizza in base al ruolo
+            window.location.hash = data.role === 'admin' ? "#admin-utenti" : "#dipendente";
+        } else if (errorDiv) {
+            // Errore di credenziali: mostra il messaggio
+            errorDiv.textContent = data.error || 'Credenziali non valide.';
+            errorDiv.style.display = 'block';
+        }
+    } catch (error) {
+        if (errorDiv) {
+            errorDiv.textContent = error.message || 'Impossibile connettersi al server.';
+            errorDiv.style.display = 'block';
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// 4. GESTIONE UTENTI (Solo Admin)
+// ---------------------------------------------------------------------
+
+// Cache locale per non dover richiedere i dati al server ogni volta
+let utentiCache = [];
+
+/**
+ * Scarica la lista degli utenti dal backend e aggiorna la tabella.
+ */
+async function caricaUtenti() {
+    const tbody = document.getElementById('users-table-body') || document.getElementById('admin-utenti-list');
+    if (!tbody) return;
+    try {
+        const res = await apiFetch('/users');
+        if (!res.ok) throw new Error('Errore nel recupero utenti');
+        const utenti = await res.json();
+        utentiCache = utenti;
+        disegnaTabellaUtenti(utenti);
+        
+        // Calcola e aggiorna i numeri nelle statistiche in alto
+        const totali = utenti.length;
+        const attivi = utenti.filter(u => u.is_active).length;
+        const inAttesa = totali - attivi;
+        const map = { 'stat-total-users': totali, 'stat-secure-users': attivi, 'stat-fix-users': 0, 'stat-pending-users': inAttesa };
+        Object.entries(map).forEach(([id, val]) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = val;
+        });
+
+    } catch (err) { console.error('Errore utenti:', err); }
+}
+
+/**
+ * Crea fisicamente le righe HTML della tabella utenti.
+ */
+function disegnaTabellaUtenti(utenti) {
+    const tbody = document.getElementById('users-table-body') || document.getElementById('admin-utenti-list');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    
+    // Se non ci sono utenti, mostra un messaggio
+    if (!utenti.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Nessun utente.</td></tr>`;
+        return;
+    }
+
+    // Per ogni utente, crea una riga
+    utenti.forEach(u => {
+        const badgeClass = u.is_active ? 'pill ok' : 'pill none';
+        const badgeText = u.is_active ? 'Attivo' : 'In attesa';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${escapeHtml(u.username)}</td>
+            <td>${escapeHtml(u.full_name)}</td>
+            <td><span class="${badgeClass}">${badgeText}</span></td>
+            <td><span class="pill ok">✓ Sicura</span></td>
+            <td>${Number(u.devices_count) || 0}</td>
+            <td><button class="btn small sec" data-action="manage-user" data-username="${escapeHtml(u.username)}">Gestisci</button></td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    // Aggiunge il "click" ai bottoni "Gestisci" (Event Delegation)
+    if (!tbody.dataset.bound) {
+        tbody.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action="manage-user"]');
+            if (!btn) return;
+            window.location.hash = '#admin-utente-dispositivi';
+            caricaDispositiviSpecificoUtente(btn.dataset.username);
+        });
+        tbody.dataset.bound = '1';
+    }
+}
+
+/**
+ * Mostra i dispositivi assegnati a un utente specifico (cliccando "Gestisci").
+ */
+async function caricaDispositiviSpecificoUtente(username) {
+    const tbody = document.getElementById('admin-utente-dispositivi-list');
+    const title = document.getElementById('admin-utente-disp-title');
+    if (title) title.textContent = `Dispositivi di ${username}`;
     if (!tbody) return;
 
-    // Recupera i valori dei filtri se presenti
-    const q = document.getElementById("dipendente-filter-q")?.value || "";
-    const cat = document.getElementById("dipendente-filter-cat")?.value || "";
-    const stato = document.getElementById("dipendente-filter-stato")?.value || "";
-
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Caricamento…</td></tr>`;
     try {
-        const queryParams = new URLSearchParams({ q, cat, stato });
-        const res = await fetch(`/api/dipendente/dispositivi?${queryParams}`, { headers: getAuthHeader() });
-        if (!res.ok) throw new Error("Errore nel recupero dispositivi");
-        
-        const dispositivi = await res.json();
-        tbody.innerHTML = "";
+        const res = await apiFetch('/assets');
+        if (!res.ok) throw new Error('Errore recupero assets');
+        const assets = await res.json();
+        // Filtra i dispositivi che appartengono a questo utente
+        const miei = assets.filter(a => a.assigned_to === username);
 
-        if (dispositivi.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color: var(--text-muted);">Nessun dispositivo trovato.</td></tr>`;
+        if (!miei.length) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Nessun dispositivo assegnato.</td></tr>`;
             return;
         }
 
-        dispositivi.forEach(dev => {
-            const tr = document.createElement("tr");
+        tbody.innerHTML = '';
+        miei.forEach(a => {
+            const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${dev.nome}</td>
-                <td>${dev.categoria}</td>
-                <td>${dev.modello}</td>
-                <td>${dev.seriale || '<i>Assente</i>'}</td>
-                <td><span class="pill ${getPillClass(dev.stato)}">${dev.stato}</span></td>
-                <td><a href="#dispositivo-form" class="btn sec small" onclick="precompilaFormDispositivo('${dev.id}')">Modifica</a></td>
+                <td>${escapeHtml(a.name)}</td>
+                <td>${escapeHtml(a.asset_type)}</td>
+                <td>${escapeHtml(a.model)}</td>
+                <td>${escapeHtml(a.serial_number) || '<i>Mancante</i>'}</td>
+                <td><span class="pill ${getPillClass(a.status)}">${escapeHtml(a.status)}</span></td>
             `;
             tbody.appendChild(tr);
         });
     } catch (err) {
-        console.error("Errore caricamento dispositivi dipendente:", err);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--danger-fg)">Errore di caricamento.</td></tr>`;
     }
 }
 
-// --- AREA ADMIN: STATISTICHE E TABELLA UTENTI ---
-async function caricaAdminUtenti() {
-    const tbody = document.getElementById("admin-utenti-list");
-    if (!tbody) return;
+// ---------------------------------------------------------------------
+// 5. ASSETS (Gestione Dispositivi)
+// ---------------------------------------------------------------------
+
+// Cache locale dei dispositivi
+let assetsCache = [];
+
+/**
+ * Scarica la lista di tutti i dispositivi e aggiorna la tabella corrispondente.
+ * Funziona sia per la pagina Admin che per la pagina Dipendente.
+ */
+async function caricaAssets() {
+    const adminTbody = document.getElementById('admin-assets-table-body') || document.getElementById('admin-inventario-list');
+    const employeeTbody = document.getElementById('employee-assets-table-body') || document.getElementById('dipendente-dispositivi-list');
+    if (!adminTbody && !employeeTbody) return;
 
     try {
-        const res = await fetch('/api/admin/utenti', { headers: getAuthHeader() });
-        if (!res.ok) throw new Error("Errore nel recupero utenti");
+        const res = await apiFetch('/assets');
+        if (!res.ok) throw new Error('Errore recupero assets');
+        const assets = await res.json();
+        assetsCache = assets;
+        disegnaTabellaAssets(assets);
+
+        // Statistiche (solo per la pagina inventario)
+        const tot = assets.length;
+        const inUso = assets.filter(a => (a.status || '').toLowerCase() === 'in uso').length;
+        const riparazione = assets.filter(a => (a.status || '').toLowerCase().includes('riparazione')).length;
+        const serialeMancante = assets.filter(a => !a.serial_number).length;
+        const map = { 'inv-stat-tot': tot, 'inv-stat-uso': inUso, 'inv-stat-rip': riparazione, 'inv-stat-err': serialeMancante };
+        Object.entries(map).forEach(([id, val]) => { const el = document.getElementById(id); if (el) el.textContent = val; });
+
+    } catch (err) { console.error('Errore assets:', err); }
+}
+
+/**
+ * Disegna le righe della tabella dispositivi.
+ * Applica anche i filtri di ricerca se siamo nella pagina Dipendente.
+ */
+function disegnaTabellaAssets(assets) {
+    const hash = window.location.hash;
+    const adminTbody = document.getElementById('admin-assets-table-body') || document.getElementById('admin-inventario-list');
+    const employeeTbody = document.getElementById('employee-assets-table-body') || document.getElementById('dipendente-dispositivi-list');
+
+    let lista = assets;
+    
+    // Se siamo nella pagina del dipendente, applichiamo i filtri di ricerca
+    if (hash === '#dipendente') {
+        const q = (document.getElementById('dipendente-filter-q')?.value || '').toLowerCase().trim();
+        const cat = document.getElementById('dipendente-filter-cat')?.value || '';
+        const stato = document.getElementById('dipendente-filter-stato')?.value || '';
         
-        const data = await res.json();
-
-        // Aggiorna blocchi statistici
-        if (data.stats) {
-            document.getElementById("stat-total-users").textContent = data.stats.totali || 0;
-            document.getElementById("stat-secure-users").textContent = data.stats.sicure || 0;
-            document.getElementById("stat-fix-users").textContent = data.stats.daCorreggere || 0;
-            document.getElementById("stat-pending-users").textContent = data.stats.inAttesa || 0;
-        }
-
-        tbody.innerHTML = "";
-        data.utenti.forEach(u => {
-            const tr = document.createElement("tr");
-            tr.innerHTML = `
-                <td>${u.username}</td>
-                <td>${u.nome}</td>
-                <td><span class="pill ${getPillClass(u.statoAccount)}">${u.statoAccount}</span></td>
-                <td><span class="pill ${getPillClass(u.sicurezza)}">${u.sicurezza}</span></td>
-                <td>${u.dispositiviCount}</td>
-                <td><a href="#admin-utente-dispositivi" class="btn small sec" onclick="caricaDispositiviSpecificoUtente('${u.username}')">Gestisci</a></td>
-            `;
-            tbody.appendChild(tr);
+        lista = assets.filter(a => {
+            const matchQ = !q || (a.name || '').toLowerCase().includes(q) || (a.model || '').toLowerCase().includes(q) || (a.serial_number || '').toLowerCase().includes(q);
+            return matchQ && (!cat || a.asset_type === cat) && (!stato || a.status === stato);
         });
-    } catch (err) {
-        console.error("Errore caricamento utenti admin:", err);
+    }
+
+    // Disegna la tabella dell'Admin
+    if (adminTbody && hash === '#admin-dispositivi') {
+        adminTbody.innerHTML = lista.length ? '' : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Nessun dispositivo.</td></tr>`;
+        lista.forEach(a => {
+            adminTbody.innerHTML += `
+                <tr>
+                    <td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.asset_type)}</td><td>${escapeHtml(a.model)}</td>
+                    <td>${escapeHtml(a.serial_number) || '<i>Mancante</i>'}</td>
+                    <td><span class="pill ${getPillClass(a.status)}">${escapeHtml(a.status)}</span></td>
+                    <td>${escapeHtml(a.assigned_to) || '<i>Non assegnato</i>'}</td>
+                </tr>`;
+        });
+    }
+
+    // Disegna la tabella del Dipendente
+    if (employeeTbody && hash === '#dipendente') {
+        employeeTbody.innerHTML = lista.length ? '' : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Nessun dispositivo trovato.</td></tr>`;
+        lista.forEach(a => {
+            employeeTbody.innerHTML += `
+                <tr>
+                    <td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.asset_type)}</td><td>${escapeHtml(a.model)}</td>
+                    <td>${escapeHtml(a.serial_number) || '<i>Assente</i>'}</td>
+                    <td><span class="pill ${getPillClass(a.status)}">${escapeHtml(a.status)}</span></td>
+                    <td><button class="btn sec small" data-action="edit-asset" data-id="${escapeHtml(a.id || '')}">Modifica</button></td>
+                </tr>`;
+        });
+
+        // Aggiunge il click al bottone "Modifica"
+        if (!employeeTbody.dataset.bound) {
+            employeeTbody.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-action="edit-asset"]');
+                if (btn) precompilaFormDispositivo(btn.dataset.id);
+            });
+            employeeTbody.dataset.bound = '1';
+        }
     }
 }
 
-// --- AREA ADMIN: INVENTARIO GENERALE ---
-async function caricaAdminInventario() {
-    const tbody = document.getElementById("admin-inventario-list");
-    if (!tbody) return;
-
-    try {
-        const res = await fetch('/api/admin/inventario', { headers: getAuthHeader() });
-        if (!res.ok) throw new Error("Errore nel recupero inventario");
-
-        const data = await res.json();
-
-        // Statistiche inventario
-        if (data.stats) {
-            document.getElementById("inv-stat-tot").textContent = data.stats.totali || 0;
-            document.getElementById("inv-stat-uso").textContent = data.stats.inUso || 0;
-            document.getElementById("inv-stat-rip").textContent = data.stats.riparazione || 0;
-            document.getElementById("inv-stat-err").textContent = data.stats.serialeMancante || 0;
-        }
-
-        tbody.innerHTML = "";
-        data.dispositivi.forEach(dev => {
-            const tr = document.createElement("tr");
-            tr.innerHTML = `
-                <td>${dev.nome}</td>
-                <td>${dev.categoria}</td>
-                <td>${dev.modello}</td>
-                <td>${dev.seriale || '<i>Mancante</i>'}</td>
-                <td><span class="pill ${getPillClass(dev.stato)}">${dev.stato}</span></td>
-                <td>${dev.assegnatario || 'Non assegnato'}</td>
-            `;
-            tbody.appendChild(tr);
-        });
-    } catch (err) {
-        console.error("Errore caricamento inventario:", err);
+/**
+ * Compila automaticamente il form di modifica dispositivo
+ * quando l'utente clicca su "Modifica" in tabella.
+ */
+async function precompilaFormDispositivo(id) {
+    if (!id) { window.location.hash = '#dispositivo-form'; return; }
+    
+    // Cerca il dispositivo nella cache
+    let asset = assetsCache.find(a => String(a.id) === String(id));
+    
+    // Se non lo trova, lo chiede al server
+    if (!asset) {
+        try { const res = await apiFetch(`/assets/${encodeURIComponent(id)}`); if (res.ok) asset = await res.json(); } catch {}
     }
-}
+    
+    // Cambia pagina
+    window.location.hash = '#dispositivo-form';
+    if (!asset) return;
 
-// --- AREA ADMIN: CENTRO NOTIFICHE ---
-async function caricaAdminNotifiche() {
-    const container = document.getElementById("admin-notifiche-container");
+    // Riempie i campi del form con i dati del dispositivo
+    const set = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val ?? ''; };
+    set('dispositivo-form-id', asset.id);
+    set('dispositivo-form-name', asset.name);
+    set('dispositivo-form-cat', asset.asset_type);
+    set('dispositivo-form-model', asset.model);
+    set('dispositivo-form-serial', asset.serial_number);
+    set('dispositivo-form-stato', asset.status);
+    
+    // Spunta la casella "seriale mancante" se il dispositivo non ha seriale
+    const missing = document.getElementById('dispositivo-form-missing');
+    if (missing) missing.checked = !asset.serial_number;
+    
+    // Cambia il titolo della pagina
+    const title = document.getElementById('dispositivo-form-title');
+    if (title) title.textContent = `Modifica: ${asset.name || ''}`;
+}
+// Esporta la funzione per l'HTML
+window.precompilaFormDispositivo = precompilaFormDispositivo;
+
+// ---------------------------------------------------------------------
+// 6. NOTIFICHE (Solo Admin)
+// ---------------------------------------------------------------------
+
+/**
+ * Scarica e mostra il centro notifiche nell'area Admin.
+ */
+async function caricaNotifiche() {
+    const container = document.getElementById('admin-notifiche-container');
     if (!container) return;
-
     try {
-        const res = await fetch('/api/admin/notifiche', { headers: getAuthHeader() });
-        if (!res.ok) throw new Error("Errore nel recupero notifiche");
-
+        const res = await apiFetch('/notifications');
+        if (!res.ok) throw new Error();
         const notifiche = await res.json();
-        
-        // Aggiorna i badge delle notifiche nell'header dell'Admin
-        const badgeCount = notifiche.filter(n => !n.risolta).length;
-        document.querySelectorAll("[id^='admin-badge-notifiche']").forEach(badge => {
-            badge.textContent = badgeCount;
-            badge.style.display = badgeCount > 0 ? "inline-block" : "none";
+
+        // Conta quante notifiche non sono ancora state risolte e aggiorna i "badge" numerici
+        const aperte = notifiche.filter(n => !n.resolved).length;
+        document.querySelectorAll('[id^="admin-badge-notifiche"]').forEach(b => {
+            b.textContent = aperte;
+            b.style.display = aperte > 0 ? 'inline-block' : 'none';
         });
 
-        container.innerHTML = "";
-        if (notifiche.length === 0) {
-            container.innerHTML = `<p style="text-align:center; color: var(--text-muted);">Nessuna notifica presente.</p>`;
-            return;
-        }
-
+        // Disegna le notifiche
+        container.innerHTML = notifiche.length ? '' : `<p style="text-align:center;color:var(--text-muted)">Nessuna notifica.</p>`;
         notifiche.forEach(n => {
-            const div = document.createElement("div");
-            div.className = `notif ${n.risolta ? '' : 'unread'}`;
-            div.innerHTML = `
-                <div>
-                    <span class="pill ${getPillClass(n.tipo)}">${n.tipo}</span> <b>${n.username}</b>: ${n.messaggio}
-                    <div class="meta">${n.data} · <span class="pill ${n.risolta ? 'ok' : 'warn'}">${n.risolta ? 'risolta' : 'aperta'}</span></div>
-                </div>
-                <div>
-                    ${!n.risolta ? `<button class="btn small" onclick="risolviNotifica('${n.id}')">Segna risolta</button>` : ''}
-                </div>
-            `;
-            container.appendChild(div);
+            container.innerHTML += `
+                <div class="notif ${n.resolved ? '' : 'unread'}">
+                    <div>
+                        <span class="pill ${getPillClass(n.type)}">${escapeHtml(n.type)}</span>
+                        <b>${escapeHtml(n.username)}</b>: ${escapeHtml(n.message)}
+                        <div class="meta">${escapeHtml(n.created_at || '')} · <span class="pill ${n.resolved ? 'ok' : 'warn'}">${n.resolved ? 'risolta' : 'aperta'}</span></div>
+                    </div>
+                    <div>${!n.resolved ? `<button class="btn small" data-action="resolve-notif" data-id="${escapeHtml(n.id)}">Segna risolta</button>` : ''}</div>
+                </div>`;
         });
-    } catch (err) {
-        console.error("Errore caricamento notifiche:", err);
-    }
+
+        // Aggiunge il click ai bottoni "Segna risolta"
+        if (!container.dataset.bound) {
+            container.addEventListener('click', async (e) => {
+                const btn = e.target.closest('[data-action="resolve-notif"]');
+                if (btn) await risolviNotifica(btn.dataset.id);
+            });
+            container.dataset.bound = '1';
+        }
+    } catch (err) { console.error(err); }
 }
 
-// ====================================================================
-// ## 4. ROUTER DINAMICO & CARICAMENTO AL CAMBIO DI HASH
-// ====================================================================
-function caricaSezioneCorrente() {
-    const auth = checkAuthAndRole();
-    if (!auth) return;
+/**
+ * Segna una specifica notifica come "risolta" e ricarica la lista.
+ */
+async function risolviNotifica(id) {
+    try { 
+        await apiFetch(`/notifications/${encodeURIComponent(id)}/resolve`, { method: 'PUT' }); 
+        caricaNotifiche(); 
+    } catch {}
+}
+window.risolviNotifica = risolviNotifica;
 
+// ---------------------------------------------------------------------
+// 7. EXCEL (Import / Export Inventario)
+// ---------------------------------------------------------------------
+
+/**
+ * Invia un file Excel al backend per importare nuovi dispositivi.
+ * (Legge il file dal tag <input type="file" id="excel-file">)
+ */
+async function importaExcel() {
+    const fileInput = document.getElementById('excel-file');
+    const msgDiv = document.getElementById('import-message');
+    if (!fileInput || !msgDiv || !fileInput.files[0]) return;
+
+    // Prepara il file per l'invio
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    msgDiv.textContent = 'Caricamento...'; msgDiv.style.color = 'var(--text-main)';
+
+    try {
+        const res = await apiFetch('/assets/import', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (res.ok) {
+            msgDiv.textContent = data.message || 'Import completato.';
+            msgDiv.style.color = 'var(--success-fg)';
+            caricaAssets(); // Ricarica la tabella per mostrare i nuovi dati
+        } else {
+            msgDiv.textContent = data.error || 'Errore.';
+            msgDiv.style.color = 'var(--danger-fg)';
+        }
+    } catch { 
+        msgDiv.textContent = 'Errore di connessione.'; msgDiv.style.color = 'var(--danger-fg)'; 
+    }
+    finally { 
+        // Resetta il campo file e cancella il messaggio dopo 5 secondi
+        fileInput.value = ''; 
+        setTimeout(() => msgDiv.textContent = '', 5000); 
+    }
+}
+window.importaExcel = importaExcel;
+
+/**
+ * Scarica il file Excel generato dal backend con tutti i dispositivi.
+ */
+async function esportaExcel() {
+    const msgDiv = document.getElementById('import-message');
+    if (msgDiv) { msgDiv.textContent = 'Generazione...'; msgDiv.style.color = 'var(--text-main)'; }
+    try {
+        const res = await apiFetch('/assets/export');
+        if (!res.ok) throw new Error();
+        
+        // Il server risponde con un file binario (blob). Creiamo un link finto per scaricarlo.
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a'); 
+        a.style.display = 'none'; 
+        a.href = url; 
+        a.download = 'inventario.xlsx';
+        document.body.appendChild(a); 
+        a.click(); 
+        window.URL.revokeObjectURL(url); 
+        a.remove();
+        
+        if (msgDiv) { msgDiv.textContent = 'Download completato!'; msgDiv.style.color = 'var(--success-fg)'; }
+    } catch { 
+        if (msgDiv) { msgDiv.textContent = 'Errore.'; msgDiv.style.color = 'var(--danger-fg)'; } 
+    }
+    finally { if (msgDiv) setTimeout(() => msgDiv.textContent = '', 3000); }
+}
+window.esportaExcel = esportaExcel;
+
+// ---------------------------------------------------------------------
+// 8. FORM HANDLERS E AVVIO APPLICAZIONE
+// ---------------------------------------------------------------------
+
+/**
+ * Quando la pagina HTML è completamente caricata, esegue queste istruzioni:
+ * 1. Ripristina il tema scuro se salvato.
+ * 2. Aggiorna l'header con le iniziali dell'utente.
+ * 3. Controlla i permessi.
+ * 4. Se siamo in una pagina specifica, carica i dati relativi.
+ * 5. Aggancia gli eventi ai form (login, ricerca, richieste, dispositivi).
+ */
+document.addEventListener('DOMContentLoaded', () => {
+    ripristinaDarkMode();
     aggiornaHeaderUtente();
 
-    switch (auth.currentHash) {
-        case '#dipendente':
-            caricaDispositiviDipendente();
-            break;
-        case '#admin-utenti':
-            caricaAdminUtenti();
-            break;
-        case '#admin-dispositivi':
-            caricaAdminInventario();
-            break;
-        case '#admin-notifiche':
-            caricaAdminNotifiche();
-            break;
-    }
-}
+    // Controllo Auth: se non è loggato, la funzione fa il redirect e ferma tutto
+    if (!checkAuthAndRole()) return;
+    
+    const hash = window.location.hash;
+    // Caricamento iniziale in base alla pagina in cui ci troviamo
+    if (hash === '#admin-utenti') caricaUtenti();
+    if (hash === '#admin-dispositivi' || hash === '#dipendente') caricaAssets();
+    if (hash === '#admin-notifiche') caricaNotifiche();
 
-// Ascolta il cambio dell'hash nell'URL (#dipendente, #admin-utenti, etc.)
-window.addEventListener("hashchange", caricaSezioneCorrente);
-
-// ====================================================================
-// ## 5. INVIO FORM IN BACKGROUND (POST/PUT)
-// ====================================================================
-document.addEventListener("DOMContentLoaded", () => {
-    // ripristino Dark Mode se salvata
-    if (localStorage.getItem('darkMode') === 'enabled') {
-        document.body.classList.add('dark-mode');
-    }
-
-    // Caricamento iniziale
-    caricaSezioneCorrente();
-
-    // 1. FORM LOGIN
-    const loginForm = document.getElementById("login-form");
+    // 8.1 Gestione Form di Login
+    const loginForm = document.getElementById('login-form');
     if (loginForm) {
-        loginForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const errorDiv = document.getElementById("login-error");
-            if (errorDiv) errorDiv.style.display = "none";
-
-            const username = document.getElementById("login-user").value.trim();
-            const password = document.getElementById("login-pass").value;
-
-            try {
-                const res = await fetch('/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
-                });
-                const data = await res.json();
-
-                if (res.ok) {
-                    localStorage.setItem("access_token", data.access_token);
-                    localStorage.setItem("currentUser", username);
-                    localStorage.setItem("userRole", data.role);
-                    window.location.hash = data.role === 'admin' ? "#admin-utenti" : "#dipendente";
-                } else {
-                    if (errorDiv) {
-                        errorDiv.textContent = data.error || "Credenziali non valide.";
-                        errorDiv.style.display = "block";
-                    }
-                }
-            } catch (err) {
-                if (errorDiv) {
-                    errorDiv.textContent = "Errore di connessione al server.";
-                    errorDiv.style.display = "block";
-                }
-            }
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault(); // Blocca il ricaricamento della pagina
+            const err = document.getElementById('login-error');
+            if (err) err.style.display = 'none';
+            // Legge i campi e chiama la funzione di login
+            await aviatFetchLogin(document.getElementById('login-user').value.trim(), document.getElementById('login-pass').value, err);
         });
     }
 
-    // 2. FORM AGGIUNGI/MODIFICA DISPOSITIVO
-    const dispForm = document.getElementById("dispositivo-save-form");
-    if (dispForm) {
-        dispForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const payload = {
-                id: document.getElementById("dispositivo-form-id").value,
-                nome: document.getElementById("dispositivo-form-name").value,
-                categoria: document.getElementById("dispositivo-form-cat").value,
-                modello: document.getElementById("dispositivo-form-model").value,
-                seriale: document.getElementById("dispositivo-form-serial").value,
-                serialeMancante: document.getElementById("dispositivo-form-missing").checked,
-                stato: document.getElementById("dispositivo-form-stato").value
-            };
-
-            const method = payload.id ? 'PUT' : 'POST';
-            const endpoint = payload.id ? `/api/dispositivi/${payload.id}` : '/api/dispositivi';
-
-            try {
-                const res = await fetch(endpoint, { method, headers: getAuthHeader(), body: JSON.stringify(payload) });
-                if (res.ok) {
-                    dispForm.reset();
-                    window.location.hash = "#dipendente";
-                }
-            } catch (err) {
-                console.error("Errore durante il salvataggio del dispositivo:", err);
-            }
-        });
-    }
-
-    // 3. FILTRO RICERCA DIPENDENTE
-    const searchForm = document.getElementById("dipendente-search-form");
+    // 8.2 Gestione Form di Ricerca (Dipendente)
+    const searchForm = document.getElementById('dipendente-search-form');
     if (searchForm) {
-        searchForm.addEventListener("submit", (e) => {
+        searchForm.addEventListener('submit', (e) => { 
+            e.preventDefault(); 
+            disegnaTabellaAssets(assetsCache); // Ridisegna usando i filtri inseriti
+        });
+    }
+
+    // 8.3 Gestione Form "Richiesta Cambio Credenziali"
+    const credForm = document.getElementById('form-richiesta-credenziali');
+    if (credForm) {
+        credForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            caricaDispositiviDipendente();
+            try {
+                const res = await apiFetch('/requests/credentials', { method: 'POST', body: JSON.stringify({ reason: document.getElementById('req-cred-reason').value }) });
+                if (res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    document.getElementById('res-cred-id').textContent = data.request_id || 'RC-0000';
+                    // Attiva il blocco di conferma CSS (nasconde il form e mostra il messaggio di successo)
+                    document.getElementById('richiesta-credenziali-sent').checked = true;
+                } else alert('Errore invio.');
+            } catch (err) { alert(err.message); }
+        });
+    }
+
+    // 8.4 Gestione Form Salvataggio Dispositivo (Nuovo o Modifica)
+    const dispForm = document.getElementById('dispositivo-save-form');
+    if (dispForm) {
+        dispForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('dispositivo-form-id').value; // Se c'è l'ID, è una modifica
+            
+            // Prepara i dati da inviare
+            const payload = {
+                name: document.getElementById('dispositivo-form-name').value,
+                asset_type: document.getElementById('dispositivo-form-cat').value,
+                model: document.getElementById('dispositivo-form-model').value,
+                serial_number: document.getElementById('dispositivo-form-serial').value,
+                status: document.getElementById('dispositivo-form-stato').value
+            };
+            
+            try {
+                // Se c'è l'ID fa PUT (modifica), altrimenti POST (creazione)
+                const res = await apiFetch(id ? `/assets/${id}` : '/assets', { 
+                    method: id ? 'PUT' : 'POST', 
+                    body: JSON.stringify(payload) 
+                });
+                if (res.ok) { 
+                    dispForm.reset(); 
+                    document.getElementById('dispositivo-form-id').value = ''; 
+                    window.location.hash = '#dipendente'; // Torna alla lista
+                } else {
+                    alert('Errore salvataggio.');
+                }
+            } catch (err) { alert(err.message); }
         });
     }
 });
 
-// ====================================================================
-// ## 6. FUNZIONI DI SUPPORTO (UTILITIES)
-// ====================================================================
-function getPillClass(stato) {
-    if (!stato) return 'none';
-    const s = stato.toLowerCase();
-    if (s.includes('uso') || s.includes('ok') || s.includes('attivo') || s.includes('sicur')) return 'ok';
-    if (s.includes('rip') || s.includes('attesa') || s.includes('warn')) return 'warn';
-    if (s.includes('mancante') || s.includes('dismesso') || s.includes('bad') || s.includes('smarrit')) return 'bad';
-    return 'none';
-}
+// ---------------------------------------------------------------------
+// 9. ROUTER (Cambio pagina tramite Hash)
+// ---------------------------------------------------------------------
+
+/**
+ * Ascolta i cambiamenti dell'URL (es. quando si clicca un link "#admin-utenti").
+ * Se cambia l'hash, aggiorna l'header e carica i dati della nuova pagina.
+ */
+window.addEventListener('hashchange', () => {
+    if (!checkAuthAndRole()) return;
+    const hash = window.location.hash;
+    aggiornaHeaderUtente();
+    
+    if (hash === '#admin-utenti') caricaUtenti();
+    if (hash === '#admin-dispositivi' || hash === '#dipendente') caricaAssets();
+    if (hash === '#admin-notifiche') caricaNotifiche();
+});
