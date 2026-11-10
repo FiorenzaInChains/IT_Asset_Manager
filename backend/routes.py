@@ -1,10 +1,13 @@
 # backend/routes.py
 
-from flask import Blueprint, request, jsonify
-from flask_jwt_extended import create_access_token
+from flask import Blueprint, request, jsonify, send_file
+from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity, get_jwt
 from models import User, Asset
 from security import verify_password, admin_required
 from database import db
+import time
+from io import BytesIO
+from openpyxl import Workbook, load_workbook
 
 # Creazione Blueprint
 # Suddivide l'applicazione in moduli, invece di avere un file app.py corposo, pieno di rotte, le raggruppiamo qui sotto con il nome di api
@@ -121,3 +124,61 @@ def create_user():
         "message": "Utente creato con successo!", 
         "id": nuovo_utente.id
     }), 201
+    
+# =====================================================================
+# ROTTA POST /assets
+# Metodo: POST
+# Aggiunge un nuovo dispositivo. Gestisce logica seriale mancante con
+# stato da verificare
+# endpoint: /assets
+# =====================================================================
+@api_bp.route('/assets', methods=['POST'])
+@jwt_required()		# Richiede che l'utente sia loggato
+def create_asset():	# Estrazione dati dalla richiesta
+    data = request.get_json()
+    # Recuperiamo ID e ruolo tramite token JWT per questioni di sicurezza, il token non può essere falsificato
+    current_user_id = get_jwt_identity()
+    role = get_jwt().get("role")
+    
+    # Validazione campi obbligatori
+    # Se dati non completi, blocchiamo con errore 400 (Bad Request)
+    if not data or not data.get('name') or not data.get('asset_type') or not data.get('model'):
+        return jsonify({"error": "Nome, tipo e modello sono obbligatori."}), 400
+
+    # Logica di assegnazione del ruolo
+    # Se chi crea il dispositivo è un ADMIN, accettiamo l'assegnatario scelto da lui.
+    # Se è un DIPENDENTE, il dispositivo viene forzatamente assegnato al suo username.
+    assigned_user = data.get('assigned_to') if role == 'admin' else User.query.get(current_user_id).username
+    
+    # Logica del seriale mancante
+    serial = data.get('serial_number')
+    is_missing = data.get('serial_missing', False) # Checkbox dal frontend (default: False)
+    
+    if is_missing or not serial:
+    # Se il dipendente non aggiunge il seriale, lo impostiamo a NULL sul database.
+        serial = None
+        stato_iniziale = "Da verificare"
+    else:
+    # Se il seriale è stato inserito, controlliamo che non sia duplicato
+        if Asset.query.filter_by(serial_number=serial).first():
+            return jsonify({"error": "Questo numero seriale esiste già."}), 409 # Conflict
+        stato_iniziale = data.get('status', 'In uso') # Se non è duplicato, impostiamo lo stato inviato dal frontend
+
+    # Creazione dell'oggetto Asset per il database
+    nuovo_asset = Asset(
+        name=data['name'],
+        asset_tag=f"ASSET-{int(time.time())}", # Generazione asset_tag provvisorio univoco usando timestamp (secondi attuali)
+        serial_number=serial,
+        asset_type=data['asset_type'],
+        model=data['model'],
+        status=stato_iniziale,
+        assigned_to=assigned_user
+    )
+    
+    # Salvataggio nel database
+    db.session.add(nuovo_asset) # Prepara l'inserimento (INSERT)
+    db.session.commit() # Conferma e salva nel database del MySQL
+    
+    # Risposta di successo
+    # Diamo codice di successo 201 (Created) ed ID nuovo creato.
+    return jsonify({"message": "Dispositivo aggiunto con successo!", "id": nuovo_asset.id}), 201
