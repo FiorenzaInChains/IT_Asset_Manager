@@ -124,7 +124,56 @@ def create_user():
         "message": "Utente creato con successo!", 
         "id": nuovo_utente.id
     }), 201
-    
+
+# =====================================================================
+# ROTTA GET /assets
+# Restituisce i dispositivi:
+#   - admin      -> tutti
+#   - dipendente -> solo quelli assegnati a lui
+# =====================================================================
+@api_bp.route('/assets', methods=['GET'])
+@jwt_required()  # 1. Verifica firma e scadenza del token. Se manca/non valido -> 401 automatico
+def get_assets():
+    # 2. Estrae il "sub" del token (l'identità dell'utente).
+    #    Con flask-jwt-extended >= 4 è sempre una stringa.
+    current_user_id = get_jwt_identity()
+
+    # 3. Legge i claim aggiuntivi inseriti al login con create_access_token(additional_claims=...).
+    #    .get() invece di [] : se il claim non esiste torna None e si finisce
+    #    nel ramo con meno privilegi (comportamento fail-safe, non fallisce con KeyError).
+    role = get_jwt().get("role")
+
+    # 4. Costruiamo la query senza eseguirla: così ordinamento ed eventuale
+    #    paginazione si applicano una volta sola, fuori dall'if.
+    if role == "admin":
+        # 4a. L'admin vede l'intero inventario.
+        query = Asset.query
+    else:
+        # 4b. Recupero l'utente dal DB. db.session.get() è la forma moderna
+        #     (User.query.get() è legacy in SQLAlchemy 2.0).
+        user = db.session.get(User, current_user_id)
+
+        # 4c. GUARDIA FONDAMENTALE: il token può sopravvivere alla cancellazione
+        #     dell'utente. Senza questo check -> AttributeError -> 500.
+        if user is None:
+            return jsonify({"msg": "Utente non più valido"}), 401
+
+        # 4d. Seconda guardia: se lo username fosse vuoto/None, il filtro
+        #     diventerebbe "WHERE assigned_to IS NULL" e restituirebbe
+        #     tutti gli asset NON assegnati. Meglio lista vuota.
+        if not user.username:
+            return jsonify([]), 200
+
+        query = Asset.query.filter(Asset.assigned_to == user.username)
+
+    # 5. Ordinamento deterministico: senza ORDER BY il DB non garantisce
+    #    alcun ordine stabile tra una chiamata e l'altra.
+    assets = query.order_by(Asset.id).all()
+
+    # 6. Serializzazione delegata al model: un solo posto dove modificare
+    #    il formato della risposta, riusato da tutte le altre route.
+    return jsonify([a.to_dict() for a in assets]), 200
+
 # =====================================================================
 # ROTTA POST /assets
 # Metodo: POST
@@ -181,4 +230,4 @@ def create_asset():	# Estrazione dati dalla richiesta
     
     # Risposta di successo
     # Diamo codice di successo 201 (Created) ed ID nuovo creato.
-    return jsonify({"message": "Dispositivo aggiunto con successo!", "id": nuovo_asset.id}), 201
+    return jsonify({"message": "Dispositivo aggiunto con successo!", "id": nuovo_asset.id}), 201 
