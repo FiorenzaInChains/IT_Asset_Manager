@@ -51,6 +51,8 @@ a { color: inherit; }
 .btn.sec { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: none; }
 .btn.sec:hover { background: var(--toolbar-bg); border-color: var(--lilac-dark); transform: none; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
+.btn.ok { background: linear-gradient(135deg, #34A853 0%, #137333 100%); }
+.btn.danger { background: linear-gradient(135deg, #EA4335 0%, #C5221F 100%); }
 
 header { background: var(--bg-card); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); border-top: 4px solid var(--lilac-dark); }
 header.admin { border-top-color: #111827; }
@@ -62,6 +64,8 @@ nav a { padding: 12px 18px; font-size: 15px; color: var(--text-muted); text-deco
 nav a:hover { color: var(--text-main); }
 nav a.active { color: var(--lilac-dark); border-bottom-color: var(--lilac-dark); }
 .badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; }
+.badge.warn { background: #F59E0B; color: #fff; }
+.badge.ok { background: #10B981; color: #fff; }
 
 main { border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); padding: 32px; width: calc(100% - 32px); max-width: 1150px; margin: 28px auto; border: 1px solid var(--border-color); }
 h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
@@ -110,6 +114,44 @@ tr:hover td { background: var(--toolbar-bg); }
 .head-menu .nav-cap { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
 
 .dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+
+/* ============================================================
+   Form inline "Aggiungi dispositivo" nell'inventario
+   ============================================================ */
+#admin-nuovo-dispositivo-box {
+    display: none;
+    background: var(--toolbar-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+}
+#admin-nuovo-dispositivo-box.open { display: block; }
+#admin-nuovo-dispositivo-box h4 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+.nuovo-dispositivo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; align-items: end; }
+.nuovo-dispositivo-grid .form-group { margin-bottom: 0; }
+.nuovo-dispositivo-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+
+/* ============================================================
+   Notifiche di assegnazione (area dipendente)
+   ============================================================ */
+.notif-card {
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    background: var(--bg-card);
+    border-left: 4px solid #F59E0B;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.notif-card.accepted { border-left-color: #10B981; }
+.notif-card.declined { border-left-color: #EF4444; }
+.notif-card h4 { font-size: 15px; font-weight: 600; margin: 0; }
+.notif-card .notif-meta { font-size: 13px; color: var(--text-muted); }
+.notif-card .notif-device-info { font-size: 14px; background: var(--toolbar-bg); padding: 10px 14px; border-radius: 6px; border: 1px solid var(--border-color); }
+.notif-card .notif-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     </style>
 </head>
 <body>
@@ -250,6 +292,15 @@ tr:hover td { background: var(--toolbar-bg); }
     <div class="who"><div class="avatar" id="dipendente-avatar" data-user-avatar>LB</div><span id="dipendente-username-display" data-user-name>l.bianchi</span><button class="btn sec small" onclick="logout()">Esci</button></div>
 </header>
 <main>
+    <!-- Sezione Notifiche (nascosta di default) -->
+    <div id="dipendente-notifiche-wrap" style="display:none;">
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
+            <h3 class="title" style="margin:0;">📩 Dispositivi da confermare</h3>
+            <span class="badge warn" id="dipendente-notifiche-count">0</span>
+        </div>
+        <div id="dipendente-notifiche-list"></div>
+    </div>
+
     <h3 class="title">I miei dispositivi</h3>
     <form class="toolbar" id="dipendente-search-form">
         <div class="f grow">Cerca nei miei beni<input type="text" id="dipendente-filter-q" name="q" placeholder="nome, modello, seriale..."></div>
@@ -462,8 +513,59 @@ tr:hover td { background: var(--toolbar-bg); }
             <input type="file" id="excel-file" accept=".xlsx, .xls" style="display:none;" onchange="importaExcel()">
             <button class="btn sec" onclick="document.getElementById('excel-file').click()">Importa Excel</button>
             <button class="btn sec" onclick="esportaExcel()">Esporta Excel</button>
+            <button type="button" class="btn" id="toggle-nuovo-dispositivo">+ Aggiungi dispositivo</button>
         </div>
     </div>
+
+    <!-- Form Inline per aggiungere dispositivo (Admin) -->
+    <div id="admin-nuovo-dispositivo-box">
+        <h4>Aggiungi un nuovo dispositivo</h4>
+        <div id="nuovo-dispositivo-message" style="font-weight:500; margin-bottom:12px;"></div>
+        <form id="admin-nuovo-dispositivo-form">
+            <div class="nuovo-dispositivo-grid">
+                <div class="form-group">
+                    <label for="nd-name">Nome</label>
+                    <input type="text" id="nd-name" name="name" placeholder="es. Laptop ufficio" required>
+                </div>
+                <div class="form-group">
+                    <label for="nd-cat">Categoria</label>
+                    <select id="nd-cat" name="cat">
+                        <option>Notebook</option><option>Smartphone</option><option>Monitor</option>
+                        <option>Tablet</option><option>Stampante</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="nd-model">Modello</label>
+                    <input type="text" id="nd-model" name="model" placeholder="es. Dell Latitude 5440" required>
+                </div>
+                <div class="form-group">
+                    <label for="nd-serial">Numero seriale</label>
+                    <input type="text" id="nd-serial" name="serial" placeholder="es. SN-123456">
+                </div>
+                <div class="form-group">
+                    <label for="nd-dipendente">Assegna a dipendente</label>
+                    <select id="nd-dipendente" name="dipendente">
+                        <option value="">-- Nessuno (in magazzino) --</option>
+                        <!-- Popolato dinamicamente dal JS -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="nd-stato">Stato</label>
+                    <select id="nd-stato" name="stato">
+                        <option>In uso</option>
+                        <option>In magazzino</option>
+                        <option>In riparazione</option>
+                        <option>Dismesso</option>
+                    </select>
+                </div>
+            </div>
+            <div class="nuovo-dispositivo-actions">
+                <button type="submit" class="btn">Salva dispositivo</button>
+                <button type="button" class="btn sec" id="annulla-nuovo-dispositivo">Annulla</button>
+            </div>
+        </form>
+    </div>
+
     <div id="import-message" style="font-weight:500; margin-bottom:15px;"></div>
     <div class="stats">
         <div class="stat"><b id="inv-stat-tot">-</b><span>Totali</span></div>

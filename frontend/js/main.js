@@ -3,19 +3,11 @@
 // ---------------------------------------------------------------------
 // 0. UTILITY DI BASE
 // ---------------------------------------------------------------------
-
-/**
- * Protegge da attacchi XSS (Cross-Site Scripting) convertendo i caratteri 
- * speciali in entità HTML.
- */
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
     return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/**
- * Restituisce gli header HTTP con il token JWT per l'autenticazione.
- */
 function getAuthHeader(includeJson = true) {
     const token = localStorage.getItem('access_token');
     const headers = {};
@@ -24,9 +16,6 @@ function getAuthHeader(includeJson = true) {
     return headers;
 }
 
-/**
- * Associa gli stati testuali alle classi CSS per i badge colorati.
- */
 function getPillClass(stato) {
     if (!stato) return 'none';
     const s = String(stato).toLowerCase().trim();
@@ -36,14 +25,9 @@ function getPillClass(stato) {
     return 'none';
 }
 
-/**
- * Wrapper attorno a fetch che aggiunge automaticamente gli header di 
- * autenticazione e gestisce la scadenza del token (errore 401).
- */
 async function apiFetch(url, options = {}) {
     const opts = { ...options };
     opts.headers = { ...getAuthHeader(), ...(options.headers || {}) };
-    // Non impostare Content-Type se stiamo inviando un file (FormData)
     if (opts.body instanceof FormData) delete opts.headers['Content-Type'];
 
     const res = await fetch(url, opts);
@@ -91,7 +75,6 @@ function logout() {
     localStorage.removeItem('currentUser');
     localStorage.removeItem('userRole');
     
-    // Pulisce i campi di login per evitare che il browser li autocompili
     const loginUser = document.getElementById('login-user');
     const loginPass = document.getElementById('login-pass');
     const loginError = document.getElementById('login-error');
@@ -161,7 +144,6 @@ async function caricaUtenti() {
         utentiCache = utenti;
         disegnaTabellaUtenti(utenti);
         
-        // Aggiorna statistiche
         const totali = utenti.length;
         const attivi = utenti.filter(u => u.is_active).length;
         const inAttesa = totali - attivi;
@@ -171,7 +153,24 @@ async function caricaUtenti() {
             if (el) el.textContent = val;
         });
 
+        // Popola la select dei dipendenti nell'inventario admin
+        popolaSelectDipendenti(utenti);
+
     } catch (err) { console.error('Errore utenti:', err); }
+}
+
+function popolaSelectDipendenti(utenti) {
+    const sel = document.getElementById('nd-dipendente');
+    if (!sel) return;
+    
+    sel.innerHTML = '<option value="">-- Nessuno (in magazzino) --</option>';
+    
+    utenti.filter(u => u.role !== 'admin').forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.username;
+        opt.textContent = `${u.full_name} (${u.username})`;
+        sel.appendChild(opt);
+    });
 }
 
 function disegnaTabellaUtenti(utenti) {
@@ -256,13 +255,21 @@ async function caricaAssets() {
     if (!adminTbody && !employeeTbody) return;
 
     try {
+        // Se siamo admin, carichiamo anche gli utenti per la select del form
+        if (localStorage.getItem("userRole") === 'admin' && utentiCache.length === 0) {
+            const resU = await apiFetch('/users');
+            if (resU.ok) {
+                utentiCache = await resU.json();
+                popolaSelectDipendenti(utentiCache);
+            }
+        }
+
         const res = await apiFetch('/assets');
         if (!res.ok) throw new Error('Errore recupero assets');
         const assets = await res.json();
         assetsCache = assets;
         disegnaTabellaAssets(assets);
 
-        // Statistiche per l'inventario
         const tot = assets.length;
         const inUso = assets.filter(a => (a.status || '').toLowerCase() === 'in uso').length;
         const riparazione = assets.filter(a => (a.status || '').toLowerCase().includes('riparazione')).length;
@@ -281,7 +288,6 @@ function disegnaTabellaAssets(assets) {
 
     let lista = assets;
     
-    // Filtri per la tabella del dipendente
     if (hash === '#dipendente') {
         const q = (document.getElementById('dipendente-filter-q')?.value || '').toLowerCase().trim();
         const cat = document.getElementById('dipendente-filter-cat')?.value || '';
@@ -354,7 +360,7 @@ async function precompilaFormDispositivo(id) {
 window.precompilaFormDispositivo = precompilaFormDispositivo;
 
 // ---------------------------------------------------------------------
-// 6. NOTIFICHE (Allineate al Backend)
+// 6. NOTIFICHE
 // ---------------------------------------------------------------------
 async function caricaNotifiche() {
     const container = document.getElementById('admin-notifiche-container');
@@ -364,7 +370,6 @@ async function caricaNotifiche() {
         if (!res.ok) throw new Error();
         const notifiche = await res.json();
 
-        // Il backend usa 'status' e non 'resolved'
         const aperte = notifiche.filter(n => n.status === 'aperta').length;
         document.querySelectorAll('[id^="admin-badge-notifiche"]').forEach(b => {
             b.textContent = aperte;
@@ -404,7 +409,7 @@ async function risolviNotifica(id) {
 window.risolviNotifica = risolviNotifica;
 
 // ---------------------------------------------------------------------
-// 7. EXCEL (Import / Export)
+// 7. EXCEL
 // ---------------------------------------------------------------------
 async function importaExcel() {
     const fileInput = document.getElementById('excel-file');
@@ -463,7 +468,7 @@ async function esportaExcel() {
 window.esportaExcel = esportaExcel;
 
 // ---------------------------------------------------------------------
-// 8. AVVIO APPLICAZIONE E FORM HANDLERS
+// 8. AVVIO E GESTIONE FORM
 // ---------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', () => {
     ripristinaDarkMode();
@@ -475,6 +480,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (hash === '#admin-utenti') caricaUtenti();
     if (hash === '#admin-dispositivi' || hash === '#dipendente') caricaAssets();
     if (hash === '#admin-notifiche') caricaNotifiche();
+
+    // Toggle form Admin
+    const btnToggle = document.getElementById('toggle-nuovo-dispositivo');
+    const boxForm = document.getElementById('admin-nuovo-dispositivo-box');
+    if (btnToggle && boxForm) {
+        btnToggle.addEventListener('click', () => {
+            boxForm.classList.toggle('open');
+            if (boxForm.classList.contains('open') && utentiCache.length === 0) {
+                caricaUtenti(); // Carica gli utenti per popolare la select
+            }
+        });
+        document.getElementById('annulla-nuovo-dispositivo')?.addEventListener('click', () => {
+            boxForm.classList.remove('open');
+            document.getElementById('admin-nuovo-dispositivo-form').reset();
+        });
+    }
 
     // Form Login
     const loginForm = document.getElementById('login-form');
@@ -496,14 +517,52 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Form Salvataggio Dispositivo (Nuovo o Modifica)
+    // Form Inserimento Admin (Nuovo Form Inline)
+    const adminForm = document.getElementById('admin-nuovo-dispositivo-form');
+    if (adminForm) {
+        adminForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msgBox = document.getElementById('nuovo-dispositivo-message');
+            msgBox.textContent = "Salvataggio in corso...";
+            msgBox.style.color = "var(--text-main)";
+
+            const payload = {
+                name: document.getElementById('nd-name').value,
+                asset_type: document.getElementById('nd-cat').value,
+                model: document.getElementById('nd-model').value,
+                serial_number: document.getElementById('nd-serial').value,
+                status: document.getElementById('nd-stato').value,
+                serial_missing: false, // Possiamo aggiungere il check se serve
+                assigned_to: document.getElementById('nd-dipendente').value || null
+            };
+
+            try {
+                const res = await apiFetch('/assets', {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    msgBox.textContent = "Dispositivo aggiunto con successo!";
+                    msgBox.style.color = "var(--success-fg)";
+                    adminForm.reset();
+                    caricaAssets();
+                    setTimeout(() => { msgBox.textContent = ""; }, 3000);
+                } else {
+                    const data = await res.json();
+                    msgBox.textContent = data.error || "Errore salvataggio.";
+                    msgBox.style.color = "var(--danger-fg)";
+                }
+            } catch (err) { msgBox.textContent = err.message; msgBox.style.color = "var(--danger-fg)"; }
+        });
+    }
+
+    // Form Salvataggio Dipendente (Modifica)
     const dispForm = document.getElementById('dispositivo-save-form');
     if (dispForm) {
         dispForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const id = document.getElementById('dispositivo-form-id').value; 
             
-            // Raccoglie i dati dal form, inclusa la spunta sul seriale mancante
             const payload = {
                 name: document.getElementById('dispositivo-form-name').value,
                 asset_type: document.getElementById('dispositivo-form-cat').value,
@@ -513,11 +572,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 serial_missing: document.getElementById('dispositivo-form-missing').checked
             };
             
-            // Se è un admin, il dispositivo viene assegnato a lui
-            if (localStorage.getItem("userRole") === 'admin') {
-                payload.assigned_to = localStorage.getItem("currentUser");
-            }
-            
             try {
                 const res = await apiFetch(id ? `/assets/${id}` : '/assets', { 
                     method: id ? 'PUT' : 'POST', 
@@ -526,8 +580,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (res.ok) { 
                     dispForm.reset(); 
                     document.getElementById('dispositivo-form-id').value = ''; 
-                    const role = localStorage.getItem("userRole");
-                    window.location.hash = role === 'admin' ? "#admin-dispositivi" : "#dipendente";
+                    window.location.hash = "#dipendente";
                     caricaAssets();
                 } else {
                     const data = await res.json();
@@ -539,7 +592,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------------------------------------------------------------------
-// 9. ROUTER (Cambio pagina tramite Hash)
+// 9. ROUTER
 // ---------------------------------------------------------------------
 window.addEventListener('hashchange', () => {
     if (!checkAuthAndRole()) return;
