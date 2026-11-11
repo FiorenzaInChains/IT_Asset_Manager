@@ -541,7 +541,50 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Form Salvataggio Dispositivo (Nuovo o Modifica)
+    // Gestione Form Salvataggio Admin (POST per creare, PUT per modificare)
+    const adminForm = document.getElementById('admin-nuovo-dispositivo-form');
+    if (adminForm) {
+        adminForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msgBox = document.getElementById('nuovo-dispositivo-message');
+            msgBox.textContent = "Salvataggio in corso..."; msgBox.style.color = "var(--text-main)";
+
+            const id = document.getElementById('nd-id').value; // Se c'è l'ID, stiamo modificando
+            const payload = {
+                name: document.getElementById('nd-name').value,
+                asset_type: document.getElementById('nd-cat').value,
+                model: document.getElementById('nd-model').value,
+                serial_number: document.getElementById('nd-serial').value,
+                status: document.getElementById('nd-stato').value,
+                serial_missing: false, // L'admin compila sempre il seriale
+                assigned_to: document.getElementById('nd-dipendente').value || null
+            };
+
+            try {
+                const res = await apiFetch(id ? `/assets/${id}` : '/assets', {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    msgBox.textContent = id ? "Dispositivo aggiornato!" : "Dispositivo aggiunto con successo!";
+                    msgBox.style.color = "var(--success-fg)";
+                    adminForm.reset();
+                    document.getElementById('nd-id').value = '';
+                    const btnSubmit = document.querySelector('#admin-nuovo-dispositivo-form button[type="submit"]');
+                    if (btnSubmit) btnSubmit.textContent = "Salva dispositivo";
+                    
+                    caricaAssets(); // Ricarica la tabella
+                    setTimeout(() => { msgBox.textContent = ""; }, 3000);
+                } else {
+                    const data = await res.json();
+                    msgBox.textContent = data.error || "Errore salvataggio.";
+                    msgBox.style.color = "var(--danger-fg)";
+                }
+            } catch (err) { msgBox.textContent = err.message; msgBox.style.color = "var(--danger-fg)"; }
+        });
+    }
+
+    // Gestione Form Salvataggio Dipendente (POST per creare, PUT per modificare)
     const dispForm = document.getElementById('dispositivo-save-form');
     if (dispForm) {
         dispForm.addEventListener('submit', async (e) => {

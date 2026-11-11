@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestione Dispositivi</title>
+    <title>Nexus - IT Asset Manager</title>
     <style>
 /* ====================================================================
    ##  NAVIGAZIONE TRA LE PAGINE
@@ -115,37 +115,16 @@ tr:hover td { background: var(--toolbar-bg); }
 
 .dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
 
-/* ============================================================
-   Form inline "Aggiungi dispositivo" nell'inventario
-   ============================================================ */
-#admin-nuovo-dispositivo-box {
-    display: none;
-    background: var(--toolbar-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 20px 24px;
-    margin-bottom: 24px;
-}
+/* Form inline "Aggiungi dispositivo" nell'inventario */
+#admin-nuovo-dispositivo-box { display: none; background: var(--toolbar-bg); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px 24px; margin-bottom: 24px; }
 #admin-nuovo-dispositivo-box.open { display: block; }
 #admin-nuovo-dispositivo-box h4 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
 .nuovo-dispositivo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; align-items: end; }
 .nuovo-dispositivo-grid .form-group { margin-bottom: 0; }
 .nuovo-dispositivo-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 
-/* ============================================================
-   Notifiche di assegnazione (area dipendente)
-   ============================================================ */
-.notif-card {
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 20px 24px;
-    margin-bottom: 16px;
-    background: var(--bg-card);
-    border-left: 4px solid #F59E0B;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
+/* Notifiche di assegnazione (area dipendente) */
+.notif-card { border: 1px solid var(--border-color); border-radius: 10px; padding: 20px 24px; margin-bottom: 16px; background: var(--bg-card); border-left: 4px solid #F59E0B; display: flex; flex-direction: column; gap: 12px; }
 .notif-card.accepted { border-left-color: #10B981; }
 .notif-card.declined { border-left-color: #EF4444; }
 .notif-card h4 { font-size: 15px; font-weight: 600; margin: 0; }
@@ -517,9 +496,12 @@ tr:hover td { background: var(--toolbar-bg); }
     </div>
 
     <div id="admin-nuovo-dispositivo-box">
-        <h4>Aggiungi un nuovo dispositivo</h4>
+        <h4>Aggiungi / Modifica dispositivo</h4>
         <div id="nuovo-dispositivo-message" style="font-weight:500; margin-bottom:12px;"></div>
         <form id="admin-nuovo-dispositivo-form">
+            <!-- QUESTO E' IL CAMPO FONDAMENTALE CHE MANCAVA -->
+            <input type="hidden" id="nd-id">
+            
             <div class="nuovo-dispositivo-grid">
                 <div class="form-group">
                     <label for="nd-name">Nome</label>
@@ -572,7 +554,7 @@ tr:hover td { background: var(--toolbar-bg); }
     </div>
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th></tr></thead>
+        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th><th>Azioni</th></tr></thead>
         <tbody id="admin-inventario-list"></tbody>
     </table>
     </div>
