@@ -578,6 +578,65 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Gestione Form Nuovo Utente (Admin)
+    const adminNewUserForm = document.getElementById('admin-nuovo-utente-form');
+    if (adminNewUserForm) {
+        adminNewUserForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                username: document.getElementById('new-user-username').value,
+                full_name: document.getElementById('new-user-fullname').value,
+                email: document.getElementById('new-user-email').value,
+                role: 'dipendente'
+            };
+            
+            try {
+                const res = await apiFetch('/users', { method: 'POST', body: JSON.stringify(payload) });
+                const data = await res.json();
+                if (res.ok) {
+                    // Mostra il codice generato!
+                    document.getElementById('activation-code-result').style.display = 'block';
+                    document.getElementById('generated-code').textContent = data.activation_code;
+                    adminNewUserForm.reset();
+                } else {
+                    alert(data.error || "Errore creazione utente.");
+                }
+            } catch (err) { alert(err.message); }
+        });
+    }
+
+    // Gestione Form Attivazione (Pagina #attivazione)
+    const attivazioneForm = document.getElementById('attivazione-form');
+    if (attivazioneForm) {
+        attivazioneForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const user = document.getElementById('attivazione-user').value;
+            const code = document.getElementById('attivazione-code').value;
+            const pass = document.getElementById('attivazione-new').value;
+            const conf = document.getElementById('attivazione-conf').value;
+
+            if (pass !== conf) {
+                alert("Le password non coincidono!");
+                return;
+            }
+
+            try {
+                const res = await fetch('/auth/activate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: user, code: code, password: pass })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    alert("Account attivato! Ora puoi accedere.");
+                    window.location.hash = '#login';
+                } else {
+                    alert(data.error || "Errore attivazione.");
+                }
+            } catch (err) { alert(err.message); }
+        });
+    }
+
     // Gestione Form di Ricerca (Dipendente)
     const searchForm = document.getElementById('dipendente-search-form');
     if (searchForm) {
@@ -702,4 +761,4 @@ setInterval(async () => {
             // Ignoriamo silenziosamente gli errori di rete per non intasare la console
         }
     }
-}, 10000); 
+}, 10000);

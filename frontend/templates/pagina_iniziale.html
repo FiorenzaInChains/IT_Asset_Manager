@@ -446,8 +446,16 @@ tr:hover td { background: var(--toolbar-bg); }
     <form class="panel" id="admin-nuovo-utente-form">
         <div class="form-group"><label>Username</label><input type="text" id="new-user-username" required></div>
         <div class="form-group"><label>Nome e cognome</label><input type="text" id="new-user-fullname" required></div>
+        <div class="form-group"><label>Email</label><input type="email" id="new-user-email" required></div>
         <div class="actions"><button type="submit" class="btn">Crea utente</button><a href="#admin-utenti" class="btn sec">Annulla</a></div>
     </form>
+
+    <!-- Div per mostrare il codice generato -->
+    <div id="activation-code-result" style="display:none; margin-top: 20px; padding: 15px; background: #E6F4EA; border: 1px solid #137333; border-radius: 8px;">
+        <h4 style="color: #137333; margin-bottom: 8px;">Utente creato con successo!</h4>
+        <p>Comunica questo codice al dipendente per l'attivazione:</p>
+        <div style="font-size: 24px; font-weight: bold; letter-spacing: 2px; margin: 10px 0; color: #137333;" id="generated-code">----</div>
+    </div>
 </main>
 </section>
 
