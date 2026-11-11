@@ -110,3 +110,61 @@ class Notification(db.Model):
             'resolved_at': self.resolved_at.isoformat() if self.resolved_at else None,
             'resolved_by': self.resolved_by.username if self.resolved_by else None,
         }
+
+#Tabella per i codici di attivazione
+class ActivationToken(db.Model):
+    __tablename__ = 'activation_tokens'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False) #ForeignKey, guarda nella tabella users, colonna id
+    user = db.relationship('User', backref=db.backref('activation_tokens', lazy=True))
+    token_hash = db.Column(db.String(256), nullable=False, index=True)
+    # Data e ora fino a quando il codice è valido, es. tra 15 minuti
+    # Dopo questa data non funziona più, anche se è giusto
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+    
+    # Data e ora in cui il codice è stato usato
+    # Se è NULL / None = ancora non usato, quindi ancora valido
+    # Se c'è una data = già usato, non si può riusare
+    used_at = db.Column(db.DateTime, nullable=True)
+
+    
+    # Data e ora in cui hai creato il codice, si mette da sola
+    # Ti serve per capire se è vecchio
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    # --- COME SI MOSTRA NEL TERMINALE ---
+    def __repr__(self):
+        return f'<ActivationToken {self.id} - User {self.user_id}>'
+
+    # Ti dice True / False, così non devi controllare a mano ogni volta
+    def is_valid(self):
+        # Se è già stato usato, non è valido
+        if self.used_at is not None:
+            return False
+        # Se è scaduto, non è valido
+        # datetime.utcnow() = ora esatta di adesso
+        if datetime.utcnow() > self.expires_at:
+            return False
+        # Se non è usato e non è scaduto, è valido
+        return True
+
+    # Quando l'utente usa il codice giusto, chiami questa e lui si segna da solo
+    def mark_as_used(self):
+        # Salva quando è stato usato (ora)
+        self.used_at = datetime.utcnow()
+
+    
+    # Se lo mandassimo al browser, chiunque potrebbe rubarlo
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'user_id': self.user_id,
+            'username': self.user.username if self.user else None,
+            'expires_at': self.expires_at.isoformat() if self.expires_at else None,
+            'used_at': self.used_at.isoformat() if self.used_at else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'is_valid': self.is_valid(),
+            'is_used': self.used_at is not None,
+        }
