@@ -595,7 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const msgBox = document.getElementById('nuovo-dispositivo-message');
             msgBox.textContent = "Salvataggio in corso..."; msgBox.style.color = "var(--text-main)";
 
-            const id = document.getElementById('nd-id').value; // Se c'è l'ID, stiamo modificando
+            const id = document.getElementById('nd-id')?.value || ''; // Se c'è l'ID, stiamo modificando
             const payload = {
                 name: document.getElementById('nd-name').value,
                 asset_type: document.getElementById('nd-cat').value,
