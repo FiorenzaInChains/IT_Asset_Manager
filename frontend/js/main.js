@@ -674,3 +674,32 @@ window.addEventListener('hashchange', () => {
     if (hash === '#admin-dispositivi' || hash === '#dipendente') caricaAssets();
     if (hash === '#admin-notifiche') caricaNotifiche();
 });
+
+// ---------------------------------------------------------------------
+// 9. AGGIORNAMENTO NOTIFICHE IN TEMPO REALE (Polling)
+// ---------------------------------------------------------------------
+
+// Ogni 10 secondi (10000 millisecondi), se siamo admin, controlliamo se ci sono nuove notifiche
+setInterval(async () => {
+    const token = localStorage.getItem('access_token');
+    const role = localStorage.getItem('userRole');
+    
+    // Esegui solo se l'utente è loggato come admin
+    if (token && role === 'admin') {
+        try {
+            const res = await apiFetch('/notifications');
+            if (res.ok) {
+                const notifiche = await res.json();
+                const aperte = notifiche.filter(n => n.status === 'aperta').length;
+                
+                // Aggiorna tutti i badge delle notifiche nell'HTML
+                document.querySelectorAll('[id^="admin-badge-notifiche"]').forEach(b => {
+                    b.textContent = aperte;
+                    b.style.display = aperte > 0 ? 'inline-block' : 'none';
+                });
+            }
+        } catch (err) {
+            // Ignoriamo silenziosamente gli errori di rete per non intasare la console
+        }
+    }
+}, 10000); 
