@@ -31,7 +31,7 @@ function getPillClass(stato) {
     if (!stato) return 'none';
     const s = String(stato).toLowerCase().trim();
     if (['attivo', 'in uso', 'ok', 'sicura', 'risolta', 'disponibile'].includes(s)) return 'ok';
-    if (['in attesa', 'in riparazione', 'da verificare', 'warn', 'aperta', 'pendente'].includes(s)) return 'warn';
+    if (['in attesa', 'in riparazione', 'da verificare', 'warn', 'aperta', 'pendente', 'alta', 'urgente'].includes(s)) return 'warn';
     if (['dismesso', 'smarrito', 'mancante', 'bad', 'errore', 'non attivo'].includes(s)) return 'bad';
     return 'none';
 }
@@ -55,8 +55,9 @@ async function apiFetch(url, options = {}) {
 }
 
 // ---------------------------------------------------------------------
-// 1. DARK MODE
+// 1. DARK MODE & AUTH
 // ---------------------------------------------------------------------
+
 window.toggleDarkMode = function() {
     document.body.classList.toggle('dark-mode');
     localStorage.setItem('darkMode', document.body.classList.contains('dark-mode') ? 'enabled' : 'disabled');
@@ -66,13 +67,14 @@ function ripristinaDarkMode() {
     if (localStorage.getItem('darkMode') === 'enabled') document.body.classList.add('dark-mode');
 }
 
-// ---------------------------------------------------------------------
-// 2. AUTH E ROUTING
-// ---------------------------------------------------------------------
 const PAGINE_PUBBLICHE = ['#login', '#attivazione', '#password-dimenticata', '#cambio-password'];
 const PAGINE_ADMIN = ['#admin-utenti', '#admin-dispositivi', '#admin-notifiche', '#admin-nuovo-utente', '#admin-utente-dispositivi', '#admin-dispositivo-dettaglio'];
 const PAGINE_DIPENDENTE = ['#dipendente', '#dispositivo-form', '#richiesta-credenziali', '#richiesta-dispositivo'];
 
+/**
+ * Controlla se l'utente è loggato e se ha i permessi per la pagina corrente.
+ * Se un dipendente prova ad andare in una pagina admin, lo rispedisce indietro.
+ */
 function checkAuthAndRole() {
     const token = localStorage.getItem('access_token');
     const role = localStorage.getItem('userRole');
@@ -103,6 +105,9 @@ function logout() {
 }
 window.logout = logout;
 
+/**
+ * Aggiorna il nome e le iniziali dell'avatar nell'header, in base a chi è loggato.
+ */
 function aggiornaHeaderUtente() {
     const username = localStorage.getItem('currentUser') || 'Utente';
     const initials = username.substring(0, 2).toUpperCase();
@@ -115,8 +120,9 @@ function aggiornaHeaderUtente() {
 }
 
 // ---------------------------------------------------------------------
-// 3. LOGIN
+// 2. LOGIN
 // ---------------------------------------------------------------------
+
 async function aviatFetchLogin(username, password, errorDiv) {
     try {
         const response = await fetch('/login', {
@@ -133,6 +139,7 @@ async function aviatFetchLogin(username, password, errorDiv) {
             localStorage.setItem("access_token", data.access_token);
             localStorage.setItem("currentUser", username);
             localStorage.setItem("userRole", data.role);
+            // Reindirizza in base al ruolo
             window.location.hash = data.role === 'admin' ? "#admin-utenti" : "#dipendente";
         } else if (errorDiv) {
             errorDiv.textContent = data.error || 'Credenziali non valide.';
@@ -147,9 +154,10 @@ async function aviatFetchLogin(username, password, errorDiv) {
 }
 
 // ---------------------------------------------------------------------
-// 4. UTENTI (Admin)
+// 3. UTENTI (Admin)
 // ---------------------------------------------------------------------
-let utentiCache = [];
+
+let utentiCache = []; // Cache locale per non richiedere i dati continuamente al server
 
 async function caricaUtenti() {
     const tbody = document.getElementById('admin-utenti-list');
@@ -159,7 +167,6 @@ async function caricaUtenti() {
         if (!res.ok) throw new Error('Errore recupero utenti');
         const utenti = await res.json();
         utentiCache = utenti;
-        disegnaTabellaUtenti(utenti);
         
         // Aggiorna statistiche
         const totali = utenti.length;
@@ -199,6 +206,7 @@ function disegnaTabellaUtenti(utenti) {
         tbody.appendChild(tr);
     });
 
+    // Delega eventi: gestisce il click sui bottoni "Gestisci" in modo efficiente
     if (!tbody.dataset.bound) {
         tbody.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-action="manage-user"]');
@@ -246,8 +254,9 @@ async function caricaDispositiviSpecificoUtente(username) {
 }
 
 // ---------------------------------------------------------------------
-// 5. ASSETS (Dispositivi)
+// 4. ASSETS (Dispositivi)
 // ---------------------------------------------------------------------
+
 let assetsCache = [];
 
 async function caricaAssets() {
@@ -293,8 +302,9 @@ function disegnaTabellaAssets(assets) {
         });
     }
 
+    // Rendering tabella Admin
     if (adminTbody && hash === '#admin-dispositivi') {
-        adminTbody.innerHTML = lista.length ? '' : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Nessun dispositivo.</td></tr>`;
+        adminTbody.innerHTML = lista.length ? '' : `<tr><td colspan="7" style="text-align:center;color:var(--text-muted)">Nessun dispositivo.</td></tr>`;
         lista.forEach(a => {
             adminTbody.innerHTML += `
                 <tr>
@@ -302,10 +312,21 @@ function disegnaTabellaAssets(assets) {
                     <td>${escapeHtml(a.serial_number) || '<i>Mancante</i>'}</td>
                     <td><span class="pill ${getPillClass(a.status)}">${escapeHtml(a.status)}</span></td>
                     <td>${escapeHtml(a.assigned_to) || '<i>Non assegnato</i>'}</td>
+                    <td><button class="btn sec small" data-action="edit-admin-asset" data-id="${a.id}">Modifica</button></td>
                 </tr>`;
         });
+
+        // Click su "Modifica" per l'Admin
+        if (!adminTbody.dataset.bound) {
+            adminTbody.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-action="edit-admin-asset"]');
+                if (btn) precompilaFormAdmin(btn.dataset.id);
+            });
+            adminTbody.dataset.bound = '1';
+        }
     }
 
+    // Rendering tabella Dipendente
     if (employeeTbody && hash === '#dipendente') {
         employeeTbody.innerHTML = lista.length ? '' : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">Nessun dispositivo trovato.</td></tr>`;
         lista.forEach(a => {
@@ -318,6 +339,7 @@ function disegnaTabellaAssets(assets) {
                 </tr>`;
         });
 
+        // Click su "Modifica" per il Dipendente
         if (!employeeTbody.dataset.bound) {
             employeeTbody.addEventListener('click', (e) => {
                 const btn = e.target.closest('[data-action="edit-asset"]');
@@ -328,12 +350,12 @@ function disegnaTabellaAssets(assets) {
     }
 }
 
+/**
+ * Precompila il form del dipendente per la modifica di un dispositivo.
+ */
 async function precompilaFormDispositivo(id) {
     if (!id) { window.location.hash = '#dispositivo-form'; return; }
     let asset = assetsCache.find(a => String(a.id) === String(id));
-    if (!asset) {
-        try { const res = await apiFetch(`/assets/${encodeURIComponent(id)}`); if (res.ok) asset = await res.json(); } catch {}
-    }
     window.location.hash = '#dispositivo-form';
     if (!asset) return;
 
@@ -342,20 +364,43 @@ async function precompilaFormDispositivo(id) {
     set('dispositivo-form-name', asset.name);
     set('dispositivo-form-cat', asset.asset_type);
     set('dispositivo-form-model', asset.model);
-    set('dispositivo-form-serial', asset.serial_number);
-    set('dispositivo-form-stato', asset.status);
+    set('dispositivo-form-serial', asset.serial_number === "Da verificare" ? "" : asset.serial_number);
+    set('dispositivo-form-stato', asset.status === "Da verificare" ? "In uso" : asset.status);
     
     const missing = document.getElementById('dispositivo-form-missing');
-    if (missing) missing.checked = !asset.serial_number;
+    if (missing) missing.checked = !asset.serial_number || asset.serial_number === "Da verificare";
     
     const title = document.getElementById('dispositivo-form-title');
     if (title) title.textContent = `Modifica: ${asset.name || ''}`;
 }
-window.precompilaFormDispositivo = precompilaFormDispositivo;
+
+/**
+ * Precompila il form in linea dell'Admin per inserire un seriale mancante.
+ */
+async function precompilaFormAdmin(id) {
+    const asset = assetsCache.find(a => String(a.id) === String(id));
+    if (!asset) return;
+
+    // Apre il box del form se è chiuso
+    const box = document.getElementById('admin-nuovo-dispositivo-box');
+    if (box && !box.classList.contains('open')) box.classList.add('open');
+
+    document.getElementById('nd-id').value = asset.id;
+    document.getElementById('nd-name').value = asset.name;
+    document.getElementById('nd-cat').value = asset.asset_type;
+    document.getElementById('nd-model').value = asset.model;
+    document.getElementById('nd-serial').value = asset.serial_number === "Da verificare" ? "" : asset.serial_number;
+    document.getElementById('nd-stato').value = asset.status === "Da verificare" ? "In uso" : asset.status;
+    document.getElementById('nd-dipendente').value = asset.assigned_to || "";
+    
+    const btnSubmit = document.querySelector('#admin-nuovo-dispositivo-form button[type="submit"]');
+    if (btnSubmit) btnSubmit.textContent = "Salva modifiche";
+}
 
 // ---------------------------------------------------------------------
 // 6. NOTIFICHE (Allineate al Backend)
 // ---------------------------------------------------------------------
+
 async function caricaNotifiche() {
     const container = document.getElementById('admin-notifiche-container');
     if (!container) return;
@@ -372,14 +417,17 @@ async function caricaNotifiche() {
         });
 
         container.innerHTML = notifiche.length ? '' : `<p style="text-align:center;color:var(--text-muted)">Nessuna notifica.</p>`;
+        
         notifiche.forEach(n => {
             const isRisolta = n.status === 'risolta';
+            
+            // Usa n.message e n.created_by forniti dal to_dict() del backend
             container.innerHTML += `
                 <div class="notif ${isRisolta ? '' : 'unread'}">
                     <div>
-                        <span class="pill ${getPillClass(n.status)}">${escapeHtml(n.type)}</span>
-                        <b>${escapeHtml(n.username)}</b> ha inserito <b>${escapeHtml(n.asset_name)}</b> senza seriale.
-                        <div class="meta">${escapeHtml(n.created_at || '')} · <span class="pill ${isRisolta ? 'ok' : 'warn'}">${escapeHtml(n.status)}</span></div>
+                        <span class="pill ${getPillClass(n.priority)}">${escapeHtml(n.type)}</span>
+                        <span style="font-size:14px; margin-left:8px;">${escapeHtml(n.message)}</span>
+                        <div class="meta">Da: ${escapeHtml(n.created_by)} · ${escapeHtml(n.created_at || '')} · <span class="pill ${isRisolta ? 'ok' : 'warn'}">${escapeHtml(n.status)}</span></div>
                     </div>
                     <div>${!isRisolta ? `<button class="btn small" data-action="resolve-notif" data-id="${escapeHtml(n.id)}">Segna risolta</button>` : ''}</div>
                 </div>`;
@@ -401,16 +449,17 @@ async function risolviNotifica(id) {
         caricaNotifiche(); 
     } catch {}
 }
-window.risolviNotifica = risolviNotifica;
 
 // ---------------------------------------------------------------------
 // 7. EXCEL (Import / Export)
 // ---------------------------------------------------------------------
+
 async function importaExcel() {
     const fileInput = document.getElementById('excel-file');
     const msgDiv = document.getElementById('import-message');
     if (!fileInput || !msgDiv || !fileInput.files[0]) return;
 
+    // Usa FormData per inviare il file (il Content-Type lo imposta il browser)
     const formData = new FormData();
     formData.append('file', fileInput.files[0]);
     msgDiv.textContent = 'Caricamento...'; msgDiv.style.color = 'var(--text-main)';
@@ -428,13 +477,11 @@ async function importaExcel() {
         }
     } catch { 
         msgDiv.textContent = 'Errore di connessione.'; msgDiv.style.color = 'var(--danger-fg)'; 
-    }
-    finally { 
-        fileInput.value = ''; 
+    } finally { 
+        fileInput.value = ''; // Resetta l'input
         setTimeout(() => msgDiv.textContent = '', 5000); 
     }
 }
-window.importaExcel = importaExcel;
 
 async function esportaExcel() {
     const msgDiv = document.getElementById('import-message');
@@ -443,34 +490,32 @@ async function esportaExcel() {
         const res = await apiFetch('/assets/export');
         if (!res.ok) throw new Error();
         
+        // Il server risponde con un file binario. 
+        // Creiamo un URL temporaneo e un link invisibile per scaricarlo.
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a'); 
-        a.style.display = 'none'; 
-        a.href = url; 
-        a.download = 'inventario.xlsx';
-        document.body.appendChild(a); 
-        a.click(); 
-        window.URL.revokeObjectURL(url); 
-        a.remove();
+        a.style.display = 'none'; a.href = url; a.download = 'inventario_nexus.xlsx';
+        document.body.appendChild(a); a.click(); window.URL.revokeObjectURL(url); a.remove();
         
         if (msgDiv) { msgDiv.textContent = 'Download completato!'; msgDiv.style.color = 'var(--success-fg)'; }
     } catch { 
         if (msgDiv) { msgDiv.textContent = 'Errore.'; msgDiv.style.color = 'var(--danger-fg)'; } 
-    }
-    finally { if (msgDiv) setTimeout(() => msgDiv.textContent = '', 3000); }
+    } finally { if (msgDiv) setTimeout(() => msgDiv.textContent = '', 3000); }
 }
-window.esportaExcel = esportaExcel;
 
 // ---------------------------------------------------------------------
 // 8. AVVIO APPLICAZIONE E FORM HANDLERS
 // ---------------------------------------------------------------------
+
 document.addEventListener('DOMContentLoaded', () => {
     ripristinaDarkMode();
     aggiornaHeaderUtente();
 
+    // Controlla i permessi prima di mostrare qualsiasi cosa
     if (!checkAuthAndRole()) return;
     
+    // Caricamento dati in base alla pagina corrente
     const hash = window.location.hash;
     if (hash === '#admin-utenti') caricaUtenti();
     if (hash === '#admin-dispositivi' || hash === '#dipendente') caricaAssets();
@@ -480,14 +525,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
+            e.preventDefault(); // Blocca il refresh
             const err = document.getElementById('login-error');
             if (err) err.style.display = 'none';
             await aviatFetchLogin(document.getElementById('login-user').value.trim(), document.getElementById('login-pass').value, err);
         });
     }
 
-    // Form Ricerca Dipendente
+    // Gestione Form di Ricerca (Dipendente)
     const searchForm = document.getElementById('dipendente-search-form');
     if (searchForm) {
         searchForm.addEventListener('submit', (e) => { 
@@ -520,8 +565,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             try {
                 const res = await apiFetch(id ? `/assets/${id}` : '/assets', { 
-                    method: id ? 'PUT' : 'POST', 
-                    body: JSON.stringify(payload) 
+                    method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) 
                 });
                 if (res.ok) { 
                     dispForm.reset(); 
@@ -530,8 +574,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     window.location.hash = role === 'admin' ? "#admin-dispositivi" : "#dipendente";
                     caricaAssets();
                 } else {
-                    const data = await res.json();
-                    alert(data.error || 'Errore salvataggio.');
+                    const data = await res.json(); alert(data.error || 'Errore salvataggio.');
                 }
             } catch (err) { alert(err.message); }
         });
@@ -541,6 +584,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ---------------------------------------------------------------------
 // 9. ROUTER (Cambio pagina tramite Hash)
 // ---------------------------------------------------------------------
+
 window.addEventListener('hashchange', () => {
     if (!checkAuthAndRole()) return;
     const hash = window.location.hash;
