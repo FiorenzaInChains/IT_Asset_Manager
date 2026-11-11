@@ -1,89 +1,110 @@
+# backend/models.py
 from datetime import datetime
 from database import db
 
 class User(db.Model):
     __tablename__ = 'users'
-
+    
     id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
+    username = db.Column(db.String(80), unique=True, nullable=False) 
     email = db.Column(db.String(120), unique=True, nullable=False)
-    role = db.Column(db.String(30), nullable=False)
+    role = db.Column(db.String(30), nullable=False)  
     full_name = db.Column(db.String(120), nullable=False)
-password_hash = db.Column(db.String(256), nullable=False)
-is_active = db.Column(db.Boolean, default=True, nullable=False)
-created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Sicurezza: salviamo solo l'hash (Argon2), mai la password in chiaro
+    password_hash = db.Column(db.String(256), nullable=False)
+    
+    # Stato dell'account (es. False finché il dipendente non lo attiva)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-def __repr__(self):
+    def __repr__(self):
         return f'<User {self.username} - {self.role}>'
+
 
 class Asset(db.Model):
     __tablename__ = 'assets'
-
+    
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
-asset_tag = db.Column(db.String(50), unique=True, nullable=False, index=True)
-serial_number = db.Column(db.String(100), unique=True, nullable=True)
-updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-warranty_until = db.Column(db.DateTime, nullable=True)
-asset_type = db.Column(db.String(50), nullable=False)
-model = db.Column(db.String(90), nullable=False)
-status = db.Column(db.String(50), nullable=False)
-assigned_to = db.Column(db.String(110), nullable=True)
-up_created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    # Tag univoco interno usato per identificare il bene (es. ASSET-001)
+    asset_tag = db.Column(db.String(50), unique=True, nullable=False, index=True) 
+    
+    # nullable=True è FONDAMENTALE: il PDF specifica che il seriale può mancare
+    serial_number = db.Column(db.String(100), unique=True, nullable=True)
+    
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    warranty_until = db.Column(db.DateTime, nullable=True) 
+    
+    asset_type = db.Column(db.String(50), nullable=False) 
+    model = db.Column(db.String(90), nullable=False)  
+    status = db.Column(db.String(50), nullable=False) 
+    
+    # Username della persona a cui è assegnato
+    assigned_to = db.Column(db.String(110), nullable=True) 
+    up_created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-def to_dict(self):
-    return {
-        "id": self.id,
-        "name": self.name,
-        "asset_type": self.asset_type,
-        "model": self.model,
-        "serial_number": self.serial_number if self.serial_number else "Da verificare",
-        "status": self.status,
-        "assigned_to": self.assigned_to
-    }
+    # Metodo per convertire l'oggetto in dizionario JSON (usato dalle API)
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "asset_type": self.asset_type,
+            "model": self.model,
+            # Se il seriale è NULL nel DB, restituiamo "Da verificare"
+            "serial_number": self.serial_number if self.serial_number else "Da verificare",
+            "status": self.status,
+            "assigned_to": self.assigned_to
+        }
 
-def __repr__(self):
-    return f'<Asset {self.name} - {self.serial_number} - {self.status}>'
+    def __repr__(self):
+        return f'<Asset {self.name} - {self.serial_number} - {self.status}>'
+
+
 class Notification(db.Model):
     __tablename__ = 'notifications'
-
+    
     id = db.Column(db.Integer, primary_key=True)
-    type = db.Column(db.String(50), nullable=False, index=True)
-    message = db.Column(db.String(255), nullable=False)
-    priority = db.Column(db.String(20), nullable=False, default="normale")
+    type = db.Column(db.String(50), nullable=False, index=True) 
+    message = db.Column(db.String(255), nullable=False) 
+    priority = db.Column(db.String(20), nullable=False, default="normale") 
+    
+    # Collegamento all'Asset
+    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False)
+    asset = db.relationship('Asset', backref=db.backref('notifications'))
+    
+    # Collegamento all'Utente che ha creato la notifica
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    user = db.relationship('User', foreign_keys=[user_id], backref=db.backref('notifications_created'))
+    
+    status = db.Column(db.String(20), nullable=False, default='aperta', index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    resolved_at = db.Column(db.DateTime, nullable=True)
+    
+    # Collegamento all'Utente che ha risolto la notifica (nullable=True perché all'inizio non c'è)
+    resolver_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    resolved_by = db.relationship('User', foreign_keys=[resolver_by_id])
 
-asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False)
-asset = db.relationship('Asset', backref=db.backref('notifications'))
+    def __repr__(self):
+        return f'<Notification {self.type} - Asset {self.asset_id} - {self.status}>'
 
-user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-user = db.relationship('User', foreign_keys=[user_id], backref=db.backref('notifications_created'))
+    # Metodo per segnare la notifica come risolta
+    def mark_as_resolved(self, user):
+        self.status = 'risolta'
+        self.resolved_at = datetime.utcnow()
+        self.resolver_by_id = user.id
 
-status = db.Column(db.String(20), nullable=False, default='aperta', index=True)
-created_at = db.Column(db.DateTime, default=datetime.utcnow)
-resolved_at = db.Column(db.DateTime, nullable=True)
-
-resolver_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
-resolved_by = db.relationship('User', foreign_keys=[resolver_by_id])
-
-def __repr__(self):
-    return f'<Notification {self.type} - Asset {self.asset_id} - {self.status}>'
-
-def mark_as_resolved(self, user):
-    self.status = 'risolta'
-    self.resolved_at = datetime.utcnow()
-    self.resolver_by_id = user.id
-
+    # Metodo per l'API
     def to_dict(self):
         return {
             'id': self.id,
             'type': self.type,
             'message': self.message,
-            'priority': self.priority,
+            'priority': self.priority, 
             'asset_id': self.asset_id,
             'status': self.status,
-            'asset_tag': self.asset.asset_tag if self.asset else None,
             'asset_name': self.asset.name if self.asset else None,
-            'user_id': self.user_id,
             'created_by': self.user.username if self.user else None,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'resolved_at': self.resolved_at.isoformat() if self.resolved_at else None,
