@@ -73,18 +73,19 @@ def mark_as_resolved(self, user):
     self.resolved_at = datetime.utcnow()
     self.resolver_by_id = user.id
 
-
-def to_dict(self):
-    return {
-        'id': self.id,
-        'type': self.type,
-        'message': self.message,
-        'priority': self.priority, 
-        'asset_id': self.asset_id,
-        'status': self.status,
-        'asset_name': self.asset.name if self.asset else None,
-        'created_by': self.user.username if self.user else None,
-        'created_at': self.created_at.isoformat() if self.created_at else None,
-        'resolved_at': self.resolved_at.isoformat() if self.resolved_at else None,
-        'resolved_by': self.resolved_by.username if self.resolved_by else None,
-    }
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'type': self.type,
+            'message': self.message,
+            'priority': self.priority,
+            'asset_id': self.asset_id,
+            'status': self.status,
+            'asset_tag': self.asset.asset_tag if self.asset else None,
+            'asset_name': self.asset.name if self.asset else None,
+            'user_id': self.user_id,
+            'created_by': self.user.username if self.user else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'resolved_at': self.resolved_at.isoformat() if self.resolved_at else None,
+            'resolved_by': self.resolved_by.username if self.resolved_by else None,
+        }
