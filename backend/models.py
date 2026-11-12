@@ -18,6 +18,8 @@ class User(db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    password_changed_at = db.Column(db.DateTime, default=datetime.utcnow) # Quando l'utente ha cambiato la password l'ultima volta
+
     def __repr__(self):
         return f'<User {self.username} - {self.role}>'
 
