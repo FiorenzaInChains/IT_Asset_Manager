@@ -177,7 +177,7 @@ class AuditLog(db.Model):
     actor = db.relationship('User', foreign_keys=[actor_user_id])
     action = db.Column(db.String(50), nullable=False) #cosa è stato fatto es. Asset User
     entity_type = db.Column(db.String(50), nullable=False) #l'entità su cui è stata fatta l'azione
-    entity_id = db.Column(db.Integer, nullable=False) #id del record che è stato modificato
+    entity_id = db.Column(db.Integer, nullable=True) #id del record che è stato modificato
 
     before_json = db.Column(db.Text, nullable=True)  # JSON prima della modifica 
     after_json = db.Column(db.Text, nullable=True)  # JSON dopo la modifica
