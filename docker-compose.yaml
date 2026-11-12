@@ -61,8 +61,30 @@ services:
     networks:
       - app-net
 
+  # --- SERVIZIO N8N (Automazioni e Workflow) ---
+  n8n:
+    image: n8nio/n8n
+    container_name: nexus_n8n
+    restart: always
+    ports:
+      - "5678:5678"             # Accessibile da http://localhost:5678
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - GENERIC_TIMEZONE=Europe/Rome
+      # Chiave per criptare le credenziali salvate (cambiala in produzione)
+      - N8N_ENCRYPTION_KEY=super-segreto-nexus-n8n
+    volumes:
+      - n8n_data:/home/node/.n8n  # Salva i workflow in modo persistente
+    networks:
+      - app-net                   # Stessa rete di db e web: così n8n può parlare con MySQL
+  # ------------------------------------------------
+
 volumes:                        # Volumi persistenti globali
   mysql_data:
+  n8n_data:                     # Volume per n8n
 
 networks:                       # Reti isolate comunicazione tra container interni
   app-net:
