@@ -3,17 +3,26 @@
 # --- IMPORT DELLE LIBRERIE ---
 from flask import Blueprint, request, jsonify, send_file
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity, get_jwt
-from models import User, Asset, Notification, ActivationToken
+# AuditLog per il registro delle modifiche.
+from models import User, Asset, Notification, ActivationToken, AuditLog 
 from security import verify_password, admin_required, hash_password
 from database import db
 import time
 import io
 import csv
+import json # Per salvare i dettagli dell'audit log in formato JSON.
 from io import BytesIO
 from openpyxl import Workbook, load_workbook
 from datetime import datetime, timedelta
 import secrets
 import hashlib
+import pandas as pd
+
+# --- IMPORT PER LA GENERAZIONE DEL PDF ---
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+from reportlab.lib.styles import getSampleStyleSheet
 
 # Creazione del Blueprint per raggruppare le rotte API.
 api_bp = Blueprint('api', __name__)
@@ -25,31 +34,35 @@ api_bp = Blueprint('api', __name__)
 @api_bp.route('/login', methods=['POST'])
 def login():
     
-    # Endpoint per il login. Riceve username e password, verifica l'hash 
-    # con Argon2 e genera un token JWT con il ruolo.
+    # Endpoint per il login. Riceve username e password, verifica l'hash con Argon2 e genera un token JWT con il ruolo.
     
     data = request.get_json()
     
-    # Validazione input.
     if not data or not data.get('username') or not data.get('password'):
         return jsonify({"error": "Inserisci username e password"}), 400
     
-    # Ricerca utente.
     user = User.query.filter_by(username=data.get('username')).first()
     
-    # Verifica password tramite Argon2.
     if not user or not verify_password(user.password_hash, data.get('password')):
         return jsonify({"error": "Credenziali non valide."}), 401
     
-    # Controllo attivazione account.
     if not user.is_active:
         return jsonify({"error": "Account non attivo. Usa il codice di attivazione."}), 403
     
-    # Generazione Token JWT con ruolo.
     access_token = create_access_token(
         identity=str(user.id),
         additional_claims={"role": user.role}
     )
+    
+    # --- AUDIT LOG: Registriamo il login ---
+    log = AuditLog(
+        actor_user_id=user.id, 
+        action="LOGIN", 
+        entity_type="User", 
+        entity_id=user.id
+    )
+    db.session.add(log)
+    db.session.commit()
     
     return jsonify({
         "message": "Login effettuato",
@@ -84,17 +97,14 @@ def create_user():
     
     data = request.get_json()
     
-    # Validazione.
     if not data or not data.get('username') or not data.get('email') or not data.get('full_name'):
         return jsonify({"error": "Dati obbligatori mancanti."}), 400
     
-    # Controllo duplicati.
     if User.query.filter_by(username=data['username']).first():
         return jsonify({"error": "Username già in uso."}), 409
     if User.query.filter_by(email=data['email']).first():
         return jsonify({"error": "Email già associata."}), 409
 
-    # Creazione utente inattivo.
     nuovo_utente = User(
         username=data['username'], 
         email=data['email'],
@@ -110,13 +120,23 @@ def create_user():
     codice_in_chiaro = secrets.token_hex(3).upper() + "-" + secrets.token_hex(2).upper()
     codice_hash = hashlib.sha256(codice_in_chiaro.encode()).hexdigest()
     
-    # Salvataggio token.
     token = ActivationToken(
         user_id=nuovo_utente.id,
         token_hash=codice_hash,
         expires_at=datetime.utcnow() + timedelta(days=2)
     )
     db.session.add(token)
+    db.session.commit()
+    
+    # --- AUDIT LOG: Registriamo la creazione dell'utente ---
+    log = AuditLog(
+        actor_user_id=int(get_jwt_identity()), 
+        action="CREATE_USER", 
+        entity_type="User", 
+        entity_id=nuovo_utente.id,
+        after_json=json.dumps({"username": nuovo_utente.username, "role": nuovo_utente.role})
+    )
+    db.session.add(log)
     db.session.commit()
     
     return jsonify({
@@ -128,7 +148,7 @@ def create_user():
 @api_bp.route('/auth/activate', methods=['POST'])
 def activate_account():
     
-    # Attiva l'account. Usa i metodi is_valid() e mark_as_used().
+    # Attiva l'account. Usa i metodi is_valid() e mark_as_used() definiti nel modello.
     
     data = request.get_json()
     
@@ -141,10 +161,8 @@ def activate_account():
     if user.is_active:
         return jsonify({"error": "Questo account è già attivo."}), 400
 
-    # Calcolo hash del codice inserito.
     codice_hash = hashlib.sha256(data['code'].encode()).hexdigest()
     
-    # Ricerca token.
     token = ActivationToken.query.filter_by(
         user_id=user.id, 
         token_hash=codice_hash
@@ -156,12 +174,20 @@ def activate_account():
     if not token.is_valid():
         return jsonify({"error": "Codice scaduto o già utilizzato. Chiedine uno nuovo all'Admin."}), 400
 
-    # Attivazione.
     user.password_hash = hash_password(data['password'])
     user.is_active = True
     
     token.mark_as_used()
+    db.session.commit()
     
+    # --- AUDIT LOG: Registriamo l'attivazione ---
+    log = AuditLog(
+        actor_user_id=user.id, 
+        action="ACTIVATE_ACCOUNT", 
+        entity_type="User", 
+        entity_id=user.id
+    )
+    db.session.add(log)
     db.session.commit()
     
     return jsonify({"message": "Account attivato con successo! Ora puoi fare il login."}), 200
@@ -192,7 +218,7 @@ def get_assets():
 @jwt_required()
 def create_asset():
     
-    #Crea un nuovo dispositivo. Se il seriale manca, genera una notifica per l'Admin.
+    # Crea un nuovo dispositivo. Se il seriale manca, genera una notifica per l'Admin.
     data = request.get_json()
     current_user_id = get_jwt_identity()
     role = get_jwt().get("role")
@@ -200,13 +226,11 @@ def create_asset():
     if not data or not data.get('name') or not data.get('asset_type') or not data.get('model'):
         return jsonify({"error": "Nome, tipo e modello sono obbligatori."}), 400
 
-    # Logica assegnazione.
     assigned_user = data.get('assigned_to') if role == 'admin' else db.session.get(User, current_user_id).username
     
     serial = data.get('serial_number')
     is_missing = data.get('serial_missing', False)
     
-    # Gestione seriale mancante.
     if is_missing or not serial:
         serial = None
         stato_iniziale = "Da verificare"
@@ -240,14 +264,28 @@ def create_asset():
         db.session.add(nuova_notifica)
         db.session.commit()
 
+    # --- AUDIT LOG: Registriamo la creazione del dispositivo ---
+    log = AuditLog(
+        actor_user_id=int(current_user_id), 
+        action="CREATE_ASSET", 
+        entity_type="Asset", 
+        entity_id=nuovo_asset.id,
+        after_json=json.dumps({
+            "name": nuovo_asset.name, 
+            "serial": nuovo_asset.serial_number,
+            "assigned_to": nuovo_asset.assigned_to
+        })
+    )
+    db.session.add(log)
+    db.session.commit()
+
     return jsonify({"message": "Dispositivo aggiunto!", "id": nuovo_asset.id}), 201
 
 @api_bp.route('/assets/<int:asset_id>', methods=['PUT'])
 @jwt_required()
 def update_asset(asset_id):
     
-    # Modifica un dispositivo. Se l'Admin inserisce un seriale, risolve automaticamente la notifica associata.
-    
+    # Modifica un dispositivo. Se l'Admin inserisce un seriale, risolve automaticamente la notifica.
     data = request.get_json()
     asset = db.session.get(Asset, asset_id)
     if not asset: 
@@ -256,11 +294,9 @@ def update_asset(asset_id):
     role = get_jwt().get("role")
     current_user = db.session.get(User, get_jwt_identity())
     
-    # Controllo permessi.
     if role != 'admin' and asset.assigned_to != current_user.username:
         return jsonify({"error": "Non hai i permessi"}), 403
 
-    # Aggiornamento campi.
     if 'name' in data: asset.name = data['name']
     if 'asset_type' in data: asset.asset_type = data['asset_type']
     if 'model' in data: asset.model = data['model']
@@ -279,6 +315,22 @@ def update_asset(asset_id):
                 notifica.mark_as_resolved(current_user) 
 
     db.session.commit()
+    
+    # --- AUDIT LOG: Registriamo la modifica ---
+    log = AuditLog(
+        actor_user_id=int(get_jwt_identity()), 
+        action="UPDATE_ASSET", 
+        entity_type="Asset", 
+        entity_id=asset.id,
+        after_json=json.dumps({
+            "name": asset.name, 
+            "serial": asset.serial_number, 
+            "status": asset.status
+        })
+    )
+    db.session.add(log)
+    db.session.commit()
+    
     return jsonify({"message": "Dispositivo aggiornato!"}), 200
 
 # =====================================================================
@@ -304,18 +356,48 @@ def resolve_notification(notif_id):
     notifica.mark_as_resolved(current_user)
     db.session.commit()
     
+    # --- AUDIT LOG: Registriamo la risoluzione della notifica ---
+    log = AuditLog(
+        actor_user_id=int(get_jwt_identity()), 
+        action="RESOLVE_NOTIFICATION", 
+        entity_type="Notification", 
+        entity_id=notifica.id
+    )
+    db.session.add(log)
+    db.session.commit()
+    
     return jsonify({"message": "Notifica risolta"}), 200
 
 # =====================================================================
-# 4. IMPORTAZIONE ED ESPORTAZIONE EXCEL / CSV
+# 4. AUDIT LOG (Visualizzazione del registro da parte dell'Admin)
+# =====================================================================
+
+@api_bp.route('/audit-logs', methods=['GET'])
+@admin_required
+def get_audit_logs():
+    # Restituisce gli ultimi 100 log, ordinati dal più recente.
+    logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(100).all()
+    result = []
+    for log in logs:
+        result.append({
+            "id": log.id,
+            "actor": log.actor.username if log.actor else "Sistema",
+            "action": log.action,
+            "entity_type": log.entity_type,
+            "entity_id": log.entity_id,
+            "timestamp": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            "details": log.after_json
+        })
+    return jsonify(result), 200
+
+# =====================================================================
+# 5. IMPORTAZIONE ED ESPORTAZIONE (Excel, LibreOffice, CSV, PDF)
 # =====================================================================
 
 @api_bp.route('/assets/import', methods=['POST'])
 @admin_required 
 def import_assets():
     
-    # Importa dispositivi da .xlsx o .csv. 
-    # Salta duplicati e righe vuote.
     if 'file' not in request.files: 
         return jsonify({"error": "Nessun file"}), 400
     
@@ -324,51 +406,69 @@ def import_assets():
         return jsonify({"error": "Nessun file selezionato"}), 400
 
     filename = file.filename.lower()
-    if not (filename.endswith('.xlsx') or filename.endswith('.csv')):
-        return jsonify({"error": "Formati supportati: .xlsx, .csv"}), 400
+    if not (filename.endswith('.xlsx') or filename.endswith('.csv') or filename.endswith('.ods')):
+        return jsonify({"error": "Formati supportati: .xlsx, .csv, .ods"}), 400
 
     try:
         righe_importate = 0
         errori = []
 
-        # Parsing in base all'estensione.
         if filename.endswith('.xlsx'):
-            wb = load_workbook(file)
-            ws = wb.active
-            righe = ws.iter_rows(min_row=2, values_only=True)
-        else:
-            stream = io.StringIO(file.stream.read().decode("UTF-8"), newline=None)
-            reader = csv.reader(stream)
-            next(reader, None)
-            righe = reader
+            df = pd.read_excel(file)
+        elif filename.endswith('.csv'):
+            df = pd.read_csv(file)
+        elif filename.endswith('.ods'):
+            df = pd.read_excel(file, engine='odf')
 
-        for row in righe:
-            if not row or not row[0]: continue
+        df = df.fillna('')
+
+        for index, row in df.iterrows():
+            try:
+                name = str(row.iloc[0]).strip()
+                asset_type = str(row.iloc[1]).strip()
+                model = str(row.iloc[2]).strip()
+                serial = str(row.iloc[3]).strip() if str(row.iloc[3]).strip() != '' else None
+                status = str(row.iloc[4]).strip() if str(row.iloc[4]).strip() != '' else "In uso"
+                assigned_to = str(row.iloc[5]).strip() if len(row) > 5 and str(row.iloc[5]).strip() != '' else "admin"
+            except IndexError:
+                errori.append(f"Riga {index+2} incompleta. Saltata.")
+                continue
             
-            row = list(row) + [None]*6
-            name, asset_type, model, serial, status, assigned_to = row[:6]
-            
+            if name.lower() in ['nome', 'name']:
+                continue
+
             if not name or not asset_type or not model:
-                errori.append(f"Riga saltata (dati mancanti): {row}")
+                errori.append(f"Riga {index+2} saltata (dati mancanti).")
                 continue
                 
-            if serial and Asset.query.filter_by(serial_number=str(serial)).first():
-                errori.append(f"Seriale duplicato: {serial}")
+            if serial and Asset.query.filter_by(serial_number=serial).first():
+                errori.append(f"Seriale duplicato saltato: {serial}")
                 continue
 
             nuovo_asset = Asset(
-                name=str(name), 
+                name=name, 
                 asset_tag=f"ASSET-IMP-{int(time.time())}-{righe_importate}",
-                serial_number=str(serial) if serial else None,
-                asset_type=str(asset_type), 
-                model=str(model),
-                status="Da verificare" if not serial else (str(status) if status else "In uso"),
-                assigned_to=str(assigned_to) if assigned_to else "admin"
+                serial_number=serial,
+                asset_type=asset_type, 
+                model=model,
+                status="Da verificare" if not serial else status,
+                assigned_to=assigned_to
             )
             db.session.add(nuovo_asset)
             righe_importate += 1
             
         db.session.commit()
+        
+        # --- AUDIT LOG: Registriamo l'importazione ---
+        log = AuditLog(
+            actor_user_id=int(get_jwt_identity()), 
+            action="IMPORT_ASSETS", 
+            entity_type="Asset", 
+            after_json=json.dumps({"righe_importate": righe_importate})
+        )
+        db.session.add(log)
+        db.session.commit()
+        
         return jsonify({"message": f"Importati {righe_importate} dispositivi.", "errori": errori}), 200
         
     except Exception as e:
@@ -379,52 +479,85 @@ def import_assets():
 @admin_required 
 def export_assets():
     
-    # Esporta l'inventario in .xlsx o .csv. 
-    # Usa utf-8-sig per il CSV per evitare problemi con gli accenti.
-    
     formato = request.args.get('format', 'xlsx').lower()
+    
     assets = Asset.query.all()
+    data = []
+    for a in assets:
+        data.append([
+            a.name, a.asset_type, a.model,
+            a.serial_number if a.serial_number else "Da verificare",
+            a.status, a.assigned_to
+        ])
+    
+    headers = ["Nome", "Categoria", "Modello", "Seriale", "Stato", "Assegnatario"]
+    output = BytesIO()
 
-    if formato == 'csv':
-        output = io.StringIO()
-        writer = csv.writer(output)
-        writer.writerow(["Nome", "Categoria", "Modello", "Seriale", "Stato", "Assegnatario"])
+    # --- PDF ---
+    if formato == 'pdf':
+        # Creazione del documento PDF in memoria.
+        doc = SimpleDocTemplate(output, pagesize=A4)
+        elements = []
+
+        # Stile del titolo.
+        styles = getSampleStyleSheet()
+        titolo = Paragraph("<b>Nexus - Inventario Dispositivi</b>", styles['Title'])
+        elements.append(titolo)
+
+        # Unisce intestazioni e dati per la tabella.
+        table_data = [headers] + data
+        table = Table(table_data)
+
+        # Stile grafico della tabella (colori Nexus)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#9B72CF')), # Viola Nexus
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black)
+        ]))
+
+        elements.append(table)
+        doc.build(elements)
+        output.seek(0)
+
+        # Audit Log
+        log = AuditLog(actor_user_id=int(get_jwt_identity()), action="EXPORT_ASSETS", entity_type="Asset", after_json=json.dumps({"format": "pdf"}))
+        db.session.add(log); db.session.commit()
+
+        return send_file(output, mimetype='application/pdf', as_attachment=True, download_name='inventario_nexus.pdf')
+
+    # --- CSV ---
+    elif formato == 'csv':
+        df = pd.DataFrame(data, columns=headers)
+        df.to_csv(output, index=False, encoding='utf-8-sig')
+        output.seek(0)
         
-        for a in assets:
-            writer.writerow([
-                a.name, a.asset_type, a.model,
-                a.serial_number if a.serial_number else "Da verificare",
-                a.status, a.assigned_to
-            ])
-            
-        bytes_output = io.BytesIO(output.getvalue().encode('utf-8-sig'))
+        log = AuditLog(actor_user_id=int(get_jwt_identity()), action="EXPORT_ASSETS", entity_type="Asset", after_json=json.dumps({"format": "csv"}))
+        db.session.add(log); db.session.commit()
         
-        return send_file(
-            bytes_output, 
-            mimetype='text/csv', 
-            as_attachment=True, 
-            download_name='inventario_nexus.csv'
-        )
+        return send_file(output, mimetype='text/csv', as_attachment=True, download_name='inventario_nexus.csv')
+        
+    # --- ODS (LibreOffice) ---
+    elif formato == 'ods':
+        df = pd.DataFrame(data, columns=headers)
+        df.to_excel(output, index=False, engine='odf')
+        output.seek(0)
+        
+        log = AuditLog(actor_user_id=int(get_jwt_identity()), action="EXPORT_ASSETS", entity_type="Asset", after_json=json.dumps({"format": "ods"}))
+        db.session.add(log); db.session.commit()
+        
+        return send_file(output, mimetype='application/vnd.oasis.opendocument.spreadsheet', as_attachment=True, download_name='inventario_nexus.ods')
+        
+    # --- EXCEL (.xlsx) ---
     else:
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "Inventario"
-        ws.append(["Nome", "Categoria", "Modello", "Seriale", "Stato", "Assegnatario"])
-
-        for a in assets:
-            ws.append([
-                a.name, a.asset_type, a.model,
-                a.serial_number if a.serial_number else "Da verificare",
-                a.status, a.assigned_to
-            ])
-
-        output = BytesIO()
-        wb.save(output)
-        output.seek(0) 
+        df = pd.DataFrame(data, columns=headers)
+        df.to_excel(output, index=False, engine='openpyxl')
+        output.seek(0)
         
-        return send_file(
-            output, 
-            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 
-            as_attachment=True, 
-            download_name='inventario_nexus.xlsx'
-        )
+        log = AuditLog(actor_user_id=int(get_jwt_identity()), action="EXPORT_ASSETS", entity_type="Asset", after_json=json.dumps({"format": "xlsx"}))
+        db.session.add(log); db.session.commit()
+        
+        return send_file(output, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name='inventario_nexus.xlsx')
