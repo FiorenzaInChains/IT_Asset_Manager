@@ -168,3 +168,20 @@ class ActivationToken(db.Model):
             'is_valid': self.is_valid(),
             'is_used': self.used_at is not None,
         }
+
+class AuditLog(db.Model):
+    __tablename__ = 'audit_logs'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    actor_user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    actor = db.relationship('User', foreign_keys=[actor_user_id])
+    action = db.Column(db.String(50), nullable=False)
+    entity_id = db.Column(db.Integer, nullable=False)
+
+    before_json = db.Column(db.Text, nullable=True)  # JSON prima della modifica 
+    after_json = db.Column(db.Text, nullable=True)
+
+    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<AuditLog {self.action} by {self.actor_user_id}>'
