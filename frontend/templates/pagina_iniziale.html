@@ -36,7 +36,8 @@ body:not(:has(.page:target)) #login { display: block; }
     --toolbar-bg: #F9FAFB;
 }
 
-body.dark-mode {
+body.dark-mode,
+body:has(#dark-mode-checkbox:checked) {
     --bg-main: #111827;
     --bg-card: #1F2937;
     --text-main: #F9FAFB;
@@ -49,7 +50,7 @@ body.dark-mode {
 body { background-color: var(--bg-main); color: var(--text-main); min-height: 100vh; position: relative; transition: background 0.3s, color 0.3s; }
 a { color: inherit; text-decoration: none; }
 
-.login-card, main, .panel, .modal-box, header, nav, .notif, .stat, .card {
+.login-card, main, .panel, .modal-box, header, nav, .notif, .stat, .card, details.accordion-card {
     background-color: var(--bg-card);
     color: var(--text-main);
     border-color: var(--border-color);
@@ -100,9 +101,9 @@ a { color: inherit; text-decoration: none; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
 
 /* ====================================================================
-   ##  HEADER, NAVIGAZIONE E MENU A TENDINA
+   ##  HEADER, NAVIGAZIONE E MENU A TENDINA (SOLO CSS)
    ==================================================================== */
-header { background: var(--bg-card); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); border-top: 4px solid var(--lilac-dark); }
+header { background: var(--bg-card); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); border-top: 4px solid var(--lilac-dark); position: relative; z-index: 100; }
 header.admin { border-top-color: #111827; }
 header h1 { font-size: 20px; font-weight: 500; }
 header .who { font-size: 14px; display: flex; align-items: center; gap: 12px; }
@@ -121,16 +122,59 @@ h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
 .back { color: var(--focus); font-size: 13px; margin-bottom: 16px; display: inline-block; text-decoration: none; font-weight: 500; }
 .back:hover { text-decoration: underline; }
 
-/* Menu a tendina header dipendente */
-.head-menu { position: relative; }
-.head-menu h1 { cursor: pointer; outline: none; display: inline-block; padding: 4px 8px; border-radius: 6px; transition: background 0.2s; }
+/* Menu a tendina header (Funzionante con :hover e :focus-within) */
+.head-menu { position: relative; display: inline-block; }
+.head-menu h1 { cursor: pointer; outline: none; display: inline-block; padding: 6px 10px; border-radius: 6px; transition: background 0.2s; }
 .head-menu h1:hover { background: var(--border-color); }
-.head-menu .nav-drop { display: none; position: absolute; top: 100%; left: 0; min-width: 260px; background: var(--bg-card); border-radius: 8px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); border: 1px solid var(--border-color); z-index: 20; padding: 8px 0; margin-top: 4px; }
+.head-menu .nav-drop { display: none; position: absolute; top: 100%; left: 0; min-width: 240px; background: var(--bg-card); border-radius: 8px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15); border: 1px solid var(--border-color); z-index: 999; padding: 8px 0; }
 .head-menu:hover .nav-drop, .head-menu:focus-within .nav-drop { display: block; }
 .head-menu .nav-drop a { display: block; padding: 10px 16px; color: var(--text-main); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.2s; }
 .head-menu .nav-drop a:hover { background: var(--toolbar-bg); }
 .head-menu .nav-drop a.active { background: var(--soft); color: var(--lilac-dark); }
 .head-menu .nav-cap { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
+
+/* Menu a tendina Esporta */
+.export-dropdown { position: relative; display: inline-block; }
+.export-dropdown #export-menu { display: none; position: absolute; right: 0; top: 100%; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); z-index: 999; min-width: 170px; padding: 6px 0; }
+.export-dropdown:hover #export-menu, .export-dropdown:focus-within #export-menu { display: block; }
+.export-dropdown #export-menu a { display: block; padding: 8px 16px; color: var(--text-main); font-size: 13px; text-decoration: none; transition: background 0.2s; }
+.export-dropdown #export-menu a:hover { background: var(--toolbar-bg); }
+
+/* ====================================================================
+   ##  SCHEDE COLLASSABILI (ACCORDION IN PURO CSS CON <details>)
+   ==================================================================== */
+details.accordion-card {
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    margin-bottom: 20px;
+    overflow: hidden;
+    transition: box-shadow 0.2s;
+}
+details.accordion-card:hover {
+    border-color: var(--lilac-dark);
+}
+details.accordion-card > summary {
+    list-style: none;
+    padding: 20px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    user-select: none;
+}
+details.accordion-card > summary::-webkit-details-marker {
+    display: none;
+}
+details.accordion-card > summary .chevron-icon {
+    color: var(--text-muted);
+    transition: transform 0.25s ease;
+}
+details.accordion-card[open] > summary .chevron-icon {
+    transform: rotate(180deg);
+}
+details.accordion-card .accordion-body {
+    padding: 0 20px 20px 20px;
+}
 
 /* ====================================================================
    ##  TOOLBAR, TABELLE E BADGE DI STATO
@@ -173,23 +217,22 @@ tr:hover td { background: var(--toolbar-bg); }
 .req-block .sent-toggle:checked ~ .result { display: block; }
 .req-block .sent-toggle:checked ~ form { display: none; }
 
-/* Box Admin per inserimento/modifica rapida dispositivo in inventario */
 .admin-box-form { display: none; margin-bottom: 24px; background: var(--toolbar-bg); padding: 20px; border-radius: 8px; border: 1px solid var(--border-color); }
-.admin-box-form.open { display: block; }
+.admin-box-form.open,
+#toggle-nuovo-disp-css:checked ~ .admin-box-form { display: block; }
 
-/* Pulsante Flottante Dark Mode */
-.dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+.dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; user-select: none; }
     </style>
 </head>
 <body>
 
-<!-- PULSANTE FLOTTANTE ATTIVAZIONE MODALITÀ SCURA -->
-<div class="dark-mode-toggle" onclick="toggleDarkMode()">
+<input type="checkbox" id="dark-mode-checkbox" style="display: none;">
+<label for="dark-mode-checkbox" class="dark-mode-toggle">
     🌙 <span>Modalità Scura</span>
-</div>
+</label>
 
 <!-- ====================================================================
-     SEZIONE 1: SCHERMATA DI LOGIN (#login)
+     SEZIONE 1: SCHERMATA DI ACCESSO (#login)
      ==================================================================== -->
 <section class="page" id="login">
 <div class="center">
@@ -266,7 +309,7 @@ tr:hover td { background: var(--toolbar-bg); }
                 <label for="forgot-reason">Motivo o note aggiuntive</label>
                 <textarea id="forgot-reason" name="reason" rows="3"></textarea>
             </div>
-            <button type="submit" class="btn full">Invia richiesta all'Admin</button>
+            <label for="forgot-sent" class="btn full">Invia richiesta all'Admin</label>
             <a href="#login" class="link">Torna al login</a>
         </form>
 
@@ -362,7 +405,7 @@ tr:hover td { background: var(--toolbar-bg); }
     <div class="who">
         <div class="avatar" data-user-avatar></div>
         <span data-user-name></span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <main>
@@ -420,7 +463,7 @@ tr:hover td { background: var(--toolbar-bg); }
     <div class="who">
         <div class="avatar" data-user-avatar></div>
         <span data-user-name></span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <main>
@@ -488,7 +531,7 @@ tr:hover td { background: var(--toolbar-bg); }
     <div class="who">
         <div class="avatar" data-user-avatar></div>
         <span data-user-name></span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <main>
@@ -529,7 +572,7 @@ tr:hover td { background: var(--toolbar-bg); }
     <div class="who">
         <div class="avatar" data-user-avatar></div>
         <span data-user-name></span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <main>
@@ -567,15 +610,15 @@ tr:hover td { background: var(--toolbar-bg); }
      ==================================================================== -->
 <section class="page" id="admin-utenti">
 <header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
-    <div style="display: flex; align-items: center; gap: 12px;">
+    <div>
         <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
     <div class="who" style="display: flex; align-items: center; gap: 12px;">
         <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px;">AD</div>
-        <span data-user-name style="font-weight: 600; font-size: 14px;">ADMIN</span>
-        <a href="#login" class="btn sec small" onclick="logout()" style="display: flex; align-items: center; gap: 4px; padding: 6px 12px; font-size: 13px;">
+        <span data-user-name style="font-weight: 600; font-size: 14px;"></span>
+        <a href="#login" class="btn sec small" style="display: flex; align-items: center; gap: 4px; padding: 6px 12px; font-size: 13px;">
             <span class="material-symbols-outlined" style="font-size: 16px;">logout</span> Esci
         </a>
     </div>
@@ -583,7 +626,7 @@ tr:hover td { background: var(--toolbar-bg); }
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario Dispositivi</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" style="background: #6B21A8; color: #FFF; border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600;">5</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
 </nav>
 <main>
     <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px; display: flex; align-items: center; gap: 6px;">
@@ -607,9 +650,9 @@ tr:hover td { background: var(--toolbar-bg); }
         <a href="#admin-nuovo-utente" class="btn" style="display: flex; align-items: center; gap: 6px; text-decoration: none;">+ Nuovo utente</a>
     </div>
 
-    <!-- KPI / Indicators Card Block -->
-    <div class="panel" style="margin-bottom: 20px; padding: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+    <!-- ACCORDION 1: Utenti e Sicurezza (Chiuso di default) -->
+    <details class="accordion-card">
+        <summary>
             <div>
                 <h4 style="font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
                     <span class="material-symbols-outlined" style="color: var(--lilac-dark); font-size: 20px;">analytics</span>
@@ -618,57 +661,60 @@ tr:hover td { background: var(--toolbar-bg); }
                 </h4>
                 <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Sintesi in tempo reale sullo stato conformità dell'intera flotta e utenze</p>
             </div>
-            <span class="material-symbols-outlined" style="color: var(--text-muted);">expand_more</span>
+            <span class="material-symbols-outlined chevron-icon">expand_more</span>
+        </summary>
+        <div class="accordion-body">
+            <div class="stats" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 0;">
+                <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
+                    <b id="stat-total-users" style="font-size: 26px; font-weight: 700;">2</b>
+                    <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Utenti totali</span>
+                    <div style="font-size: 12px; color: #10B981; margin-top: 8px; font-weight: 500;">100% coperti ↑</div>
+                </div>
+                <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
+                    <b id="stat-secure-users" style="font-size: 26px; font-weight: 700;">2</b>
+                    <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Credenziali sicure</span>
+                    <div style="font-size: 12px; color: #10B981; margin-top: 8px; font-weight: 500;">Pienamente conforme ✓</div>
+                </div>
+                <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
+                    <b id="stat-fix-users" style="font-size: 26px; font-weight: 700;">0</b>
+                    <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Da correggere</span>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px;">Nessuna azione</div>
+                </div>
+                <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
+                    <b id="stat-pending-users" style="font-size: 26px; font-weight: 700;">0</b>
+                    <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">In attesa</span>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px; display: flex; justify-content: space-between;"><span>Inviti onboard completati</span><span>Coda vuota</span></div>
+                </div>
+            </div>
         </div>
-        
-        <div class="stats" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 0;">
-            <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
-                <b id="stat-total-users" style="font-size: 26px; font-weight: 700;">2</b>
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Utenti totali</span>
-                <div style="font-size: 12px; color: #10B981; margin-top: 8px; font-weight: 500;">100% coperti ↑</div>
-            </div>
-            <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
-                <b id="stat-secure-users" style="font-size: 26px; font-weight: 700;">2</b>
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Credenziali sicure</span>
-                <div style="font-size: 12px; color: #10B981; margin-top: 8px; font-weight: 500;">Pienamente conforme ✓</div>
-            </div>
-            <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
-                <b id="stat-fix-users" style="font-size: 26px; font-weight: 700;">0</b>
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Da correggere</span>
-                <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px;">Nessuna azione</div>
-            </div>
-            <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
-                <b id="stat-pending-users" style="font-size: 26px; font-weight: 700;">0</b>
-                <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">In attesa</span>
-                <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px; display: flex; justify-content: space-between;"><span>Inviti onboard completati</span><span>Coda vuota</span></div>
-            </div>
-        </div>
-    </div>
+    </details>
 
-    <!-- Registry Link / Clickable Card -->
-    <div class="panel" style="display: flex; justify-content: space-between; align-items: center; padding: 20px; border-radius: 12px; border: 1px solid var(--border-color); margin-bottom: 24px;">
-        <div style="display: flex; align-items: center; gap: 16px;">
-            <div style="width: 44px; height: 44px; border-radius: 10px; background: #ECFDF5; color: #047857; display: flex; align-items: center; justify-content: center; border: 1px solid #A7F3D0;">
-                <span class="material-symbols-outlined">badge</span>
+    <!-- ACCORDION 2: Registro e Gestione Utenti (Chiuso di default, stessa icona expand_more) -->
+    <details class="accordion-card">
+        <summary>
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <div style="width: 44px; height: 44px; border-radius: 10px; background: #ECFDF5; color: #047857; display: flex; align-items: center; justify-content: center; border: 1px solid #A7F3D0;">
+                    <span class="material-symbols-outlined">badge</span>
+                </div>
+                <div>
+                    <h4 style="font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        Registro e Gestione Utenti 
+                        <span style="font-size: 11px; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 99px; font-weight: 600;">Utenti Attivi</span>
+                    </h4>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Tabella analitica con audit credenziali, permessi e dispositivi vincolati</p>
+                </div>
             </div>
-            <div>
-                <h4 style="font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
-                    Registro e Gestione Utenti 
-                    <span style="font-size: 11px; background: #ECFDF5; color: #047857; padding: 2px 8px; border-radius: 99px; font-weight: 600;">2 Utenti Attivi</span>
-                </h4>
-                <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Tabella analitica con audit credenziali, permessi e dispositivi vincolati</p>
+            <span class="material-symbols-outlined chevron-icon">expand_more</span>
+        </summary>
+        <div class="accordion-body">
+            <div class="table-wrap">
+            <table>
+                <thead><tr><th>Username</th><th>Nome</th><th>Stato account</th><th>Sicurezza</th><th>Dispositivi</th><th>Azioni</th></tr></thead>
+                <tbody id="admin-utenti-list"></tbody>
+            </table>
             </div>
         </div>
-        <span class="material-symbols-outlined" style="color: var(--text-muted);">chevron_right</span>
-    </div>
-
-    <!-- Table Container -->
-    <div class="table-wrap">
-    <table>
-        <thead><tr><th>Username</th><th>Nome</th><th>Stato account</th><th>Sicurezza</th><th>Dispositivi</th><th>Azioni</th></tr></thead>
-        <tbody id="admin-utenti-list"></tbody>
-    </table>
-    </div>
+    </details>
 </main>
 </section>
 
@@ -676,24 +722,27 @@ tr:hover td { background: var(--toolbar-bg); }
      SEZIONE 10: AREA ADMIN - Nuovo Utente (#admin-nuovo-utente)
      ==================================================================== -->
 <section class="page" id="admin-nuovo-utente">
-<header class="admin">
-    <h1>Area Amministratore</h1>
+<header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
+        </h1>
+    </div>
     <div class="who">
         <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div>
-        <span data-user-name>ADMIN</span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <span data-user-name style="font-weight: 600; font-size: 14px;"></span>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-nuovo">5</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
     <h3 class="title">Nuovo utente</h3>
     <form class="panel" id="admin-nuovo-utente-form">
-        <!-- Box di successo con codice di attivazione -->
         <div id="new-user-success" style="background: var(--success-bg); color: var(--success-fg); padding: 12px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 18px; display: none; border: 1px solid var(--success-fg);">
             Utente creato con successo! Codice di attivazione: <b id="new-user-activation-code"></b>
         </div>
@@ -721,18 +770,22 @@ tr:hover td { background: var(--toolbar-bg); }
      SEZIONE 11: AREA ADMIN - Dispositivi Utente (#admin-utente-dispositivi)
      ==================================================================== -->
 <section class="page" id="admin-utente-dispositivi">
-<header class="admin">
-    <h1>Area Amministratore</h1>
+<header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
+        </h1>
+    </div>
     <div class="who">
         <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div>
-        <span data-user-name>ADMIN</span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <span data-user-name style="font-weight: 600; font-size: 14px;"></span>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-udisp">5</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
@@ -752,35 +805,39 @@ tr:hover td { background: var(--toolbar-bg); }
      SEZIONE 12: AREA ADMIN - Inventario Dispositivi (#admin-dispositivi)
      ==================================================================== -->
 <section class="page" id="admin-dispositivi">
-<header class="admin">
-    <h1>Area Amministratore</h1>
+<header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
+        </h1>
+    </div>
     <div class="who">
         <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div>
-        <span data-user-name>ADMIN</span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <span data-user-name style="font-weight: 600; font-size: 14px;"></span>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-inv">5</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
 </nav>
 <main>
+    <input type="checkbox" id="toggle-nuovo-disp-css" style="display:none;">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px;">
         <h3 class="title" style="margin-bottom: 0;">Inventario dispositivi</h3>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-            <button type="button" class="btn small" id="toggle-nuovo-dispositivo">+ Nuovo Dispositivo</button>
-            <input type="file" id="excel-file" accept=".xlsx, .xls, .csv, .ods" style="display:none;" onchange="importaExcel()">
-            <button type="button" class="btn sec small" onclick="document.getElementById('excel-file').click()">Importa File</button>
+            <label for="toggle-nuovo-disp-css" class="btn small" id="toggle-nuovo-dispositivo" style="cursor:pointer;">+ Nuovo Dispositivo</label>
+            <input type="file" id="excel-file" accept=".xlsx, .xls, .csv, .ods" style="display:none;">
+            <label for="excel-file" class="btn sec small" style="cursor:pointer;">Importa File</label>
             
-            <!-- Menu a tendina integrato direttamente NEL pulsante Esporta -->
-            <div class="export-dropdown" style="position: relative; display: inline-block;">
-                <button type="button" class="btn sec small" onclick="toggleExportDropdown()">Esporta ▾</button>
-                <div id="export-menu" style="display: none; position: absolute; right: 0; top: 100%; margin-top: 4px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); z-index: 30; min-width: 170px; padding: 6px 0;">
-                    <a href="#" onclick="esportaFile('xlsx'); return false;" style="display: block; padding: 8px 16px; color: var(--text-main); font-size: 13px; text-decoration: none;">Excel (.xlsx)</a>
-                    <a href="#" onclick="esportaFile('ods'); return false;" style="display: block; padding: 8px 16px; color: var(--text-main); font-size: 13px; text-decoration: none;">LibreOffice (.ods)</a>
-                    <a href="#" onclick="esportaFile('csv'); return false;" style="display: block; padding: 8px 16px; color: var(--text-main); font-size: 13px; text-decoration: none;">CSV (.csv)</a>
-                    <a href="#" onclick="esportaFile('pdf'); return false;" style="display: block; padding: 8px 16px; color: var(--text-main); font-size: 13px; text-decoration: none;">PDF (.pdf)</a>
+            <div class="export-dropdown">
+                <button type="button" class="btn sec small">Esporta ▾</button>
+                <div id="export-menu">
+                    <a href="#admin-dispositivi">Excel (.xlsx)</a>
+                    <a href="#admin-dispositivi">LibreOffice (.ods)</a>
+                    <a href="#admin-dispositivi">CSV (.csv)</a>
+                    <a href="#admin-dispositivi">PDF (.pdf)</a>
                 </div>
             </div>
         </div>
@@ -834,7 +891,7 @@ tr:hover td { background: var(--toolbar-bg); }
             <div id="nuovo-dispositivo-message" style="margin: 10px 0; font-size: 13px;"></div>
             <div style="display: flex; gap: 10px; margin-top: 12px;">
                 <button type="submit" class="btn small">Salva dispositivo</button>
-                <button type="button" class="btn sec small" id="annulla-nuovo-dispositivo">Annulla</button>
+                <label for="toggle-nuovo-disp-css" class="btn sec small" id="annulla-nuovo-dispositivo" style="cursor:pointer;">Annulla</label>
             </div>
         </form>
     </div>
@@ -859,18 +916,22 @@ tr:hover td { background: var(--toolbar-bg); }
      SEZIONE 13: AREA ADMIN - Dettaglio Dispositivo (#admin-dispositivo-dettaglio)
      ==================================================================== -->
 <section class="page" id="admin-dispositivo-dettaglio">
-<header class="admin">
-    <h1>Area Amministratore</h1>
+<header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
+        </h1>
+    </div>
     <div class="who">
         <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div>
-        <span data-user-name>ADMIN</span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <span data-user-name style="font-weight: 600; font-size: 14px;"></span>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-det">5</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
 </nav>
 <main>
     <a href="#admin-dispositivi" class="back">← Torna all'inventario</a>
@@ -890,18 +951,22 @@ tr:hover td { background: var(--toolbar-bg); }
      SEZIONE 14: AREA ADMIN - Centro Notifiche (#admin-notifiche)
      ==================================================================== -->
 <section class="page" id="admin-notifiche">
-<header class="admin">
-    <h1>Area Amministratore</h1>
+<header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
+        </h1>
+    </div>
     <div class="who">
         <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div>
-        <span data-user-name>ADMIN</span>
-        <a href="#login" class="btn sec small" onclick="logout()">Esci</a>
+        <span data-user-name style="font-weight: 600; font-size: 14px;"></span>
+        <a href="#login" class="btn sec small">Esci</a>
     </div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche" class="active">Notifiche<span class="badge" id="admin-badge-notifiche-2">5</span></a>
+    <a href="#admin-notifiche" class="active">Notifiche<span class="badge admin-notif-badge"></span></a>
 </nav>
 <main>
     <h3 class="title">Centro notifiche</h3>
@@ -909,7 +974,7 @@ tr:hover td { background: var(--toolbar-bg); }
 </main>
 </section>
 
-<!-- Inclusione dello script JavaScript principale di gestione -->
+<!-- Inclusione dello script JavaScript principale esterno -->
 <script src="/js/main.js"></script>
 </body>
 </html>
