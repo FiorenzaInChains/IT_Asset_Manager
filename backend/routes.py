@@ -16,6 +16,7 @@ from openpyxl import Workbook, load_workbook
 from datetime import datetime, timedelta
 import secrets
 import hashlib
+import uuid # <-- AGGIUNTO: Per generare asset_tag univoci
 import pandas as pd
 
 # --- IMPORT PER LA GENERAZIONE DEL PDF ---
@@ -292,7 +293,8 @@ def create_asset():
 
     nuovo_asset = Asset(
         name=data['name'], 
-        asset_tag=f"ASSET-{int(time.time())}",
+        # FIX: Usiamo uuid per evitare duplicati se creati nello stesso secondo
+        asset_tag=f"ASSET-{uuid.uuid4().hex[:8].upper()}", 
         serial_number=serial, 
         asset_type=data['asset_type'],
         model=data['model'], 
@@ -498,7 +500,8 @@ def import_assets():
 
             nuovo_asset = Asset(
                 name=name, 
-                asset_tag=f"ASSET-IMP-{int(time.time())}-{righe_importate}",
+                # FIX: Usiamo uuid anche per l'importazione
+                asset_tag=f"ASSET-IMP-{uuid.uuid4().hex[:8].upper()}",
                 serial_number=serial,
                 asset_type=asset_type, 
                 model=model,
