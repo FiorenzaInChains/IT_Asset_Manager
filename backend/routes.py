@@ -34,7 +34,8 @@ api_bp = Blueprint('api', __name__)
 @api_bp.route('/login', methods=['POST'])
 def login():
     
-    # Endpoint per il login. Riceve username e password, verifica l'hash con Argon2 e genera un token JWT con il ruolo.
+    # Endpoint per il login. Riceve username e password, verifica l'hash 
+    # con Argon2 e genera un token JWT con il ruolo.
     
     data = request.get_json()
     
@@ -145,6 +146,55 @@ def create_user():
         "activation_code": codice_in_chiaro
     }), 201
 
+# --- NUOVA ROTTA: RESET PASSWORD (Specifica PDF Sezione 3) ---
+@api_bp.route('/users/<int:user_id>/reset', methods=['POST'])
+@admin_required
+def reset_user_password(user_id):
+    # L'Admin forza il reset della password. L'utente dovrà riattivare l'account.
+    user = db.session.get(User, user_id)
+    if not user:
+        return jsonify({"error": "Utente non trovato"}), 404
+
+    # 1. Disattiva l'utente e cancella la vecchia password
+    user.is_active = False
+    user.password_hash = ""
+    
+    # 2. MAGIA PER LA REVOCA DEI TOKEN:
+    # Aggiornando questa data, tutti i vecchi token JWT (emessi prima di questo momento) 
+    # diventeranno automaticamente invalidi e l'utente sarà buttato fuori.
+    user.password_changed_at = datetime.utcnow()
+    
+    # 3. Elimina i vecchi codici di attivazione pendenti per evitare confusione
+    ActivationToken.query.filter_by(user_id=user.id, used_at=None).delete()
+
+    # 4. Genera un NUOVO codice di attivazione
+    codice_in_chiaro = secrets.token_hex(3).upper() + "-" + secrets.token_hex(2).upper()
+    codice_hash = hashlib.sha256(codice_in_chiaro.encode()).hexdigest()
+    
+    token = ActivationToken(
+        user_id=user.id, 
+        token_hash=codice_hash,
+        expires_at=datetime.utcnow() + timedelta(days=2)
+    )
+    db.session.add(token)
+    db.session.commit()
+
+    # 5. Registra l'azione nell'Audit Log
+    log = AuditLog(
+        actor_user_id=int(get_jwt_identity()), 
+        action="RESET_PASSWORD", 
+        entity_type="User", 
+        entity_id=user.id,
+        after_json=json.dumps({"username": user.username, "status": "resetted"})
+    )
+    db.session.add(log)
+    db.session.commit()
+
+    return jsonify({
+        "message": "Password azzerata. Comunica il nuovo codice di attivazione all'utente.",
+        "activation_code": codice_in_chiaro
+    }), 200
+
 @api_bp.route('/auth/activate', methods=['POST'])
 def activate_account():
     
@@ -176,6 +226,7 @@ def activate_account():
 
     user.password_hash = hash_password(data['password'])
     user.is_active = True
+    user.password_changed_at = datetime.utcnow() # Aggiorna anche qui la data di cambio password
     
     token.mark_as_used()
     db.session.commit()
@@ -495,22 +546,17 @@ def export_assets():
 
     # --- PDF ---
     if formato == 'pdf':
-        # Creazione del documento PDF in memoria.
         doc = SimpleDocTemplate(output, pagesize=A4)
         elements = []
 
-        # Stile del titolo.
         styles = getSampleStyleSheet()
         titolo = Paragraph("<b>Nexus - Inventario Dispositivi</b>", styles['Title'])
         elements.append(titolo)
 
-        # Unisce intestazioni e dati per la tabella.
         table_data = [headers] + data
         table = Table(table_data)
-
-        # Stile grafico della tabella (colori Nexus)
         table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#9B72CF')), # Viola Nexus
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#9B72CF')), 
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
@@ -523,7 +569,6 @@ def export_assets():
         doc.build(elements)
         output.seek(0)
 
-        # Audit Log
         log = AuditLog(actor_user_id=int(get_jwt_identity()), action="EXPORT_ASSETS", entity_type="Asset", after_json=json.dumps({"format": "pdf"}))
         db.session.add(log); db.session.commit()
 
