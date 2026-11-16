@@ -11,9 +11,13 @@ RUN apt-get update && apt-get install -y \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
-# Copia ed installa i requisiti di Python
+# Copia ed installa i requisiti di Python (Produzione)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# Copia ed installa i requisiti di sviluppo (Test)
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt
 
 # Copia resto del codice del backend
 COPY . . 

@@ -1,0 +1,3 @@
+# Dividiamo requirements di sviluppo da quelli di test
+
+pytest
