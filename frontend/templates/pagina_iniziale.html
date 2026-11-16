@@ -3,38 +3,82 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nexus - IT Asset Manager</title>
+    <title>Nexus</title>
+
+    <!-- Icone Google Material Symbols -->
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+
     <style>
 /* ====================================================================
-   ##  NAVIGAZIONE TRA LE PAGINE
+   ##  NAVIGAZIONE TRA LE PAGINE (Basata su selettori CSS :target)
    ==================================================================== */
 .page { display: none; }
 .page:target { display: block; }
 body:not(:has(.page:target)) #login { display: block; }
 
 /* ====================================================================
-   ##  STILE BASE E DARK MODE
+   ##  STILE BASE, VARIABILI CSS E DARK MODE
    ==================================================================== */
 :root { 
-    --lilac: #D9C7F2; --lilac-dark: #9B72CF; --focus: #0066cc; --line: #e8e4ee; --soft: #f5f0fc;
-    --success-bg: #E6F4EA; --success-fg: #137333; --warn-bg: #FEF7E0; --warn-fg: #B06000;
+    --lilac: #D9C7F2; 
+    --lilac-dark: #9B72CF; 
+    --focus: #0066cc; 
+    --line: #e8e4ee; 
+    --soft: #f5f0fc;
+    --success-bg: #E6F4EA; --success-fg: #137333;
+    --warn-bg: #FEF7E0; --warn-fg: #B06000;
     --danger-bg: #FCE8E6; --danger-fg: #C5221F;
-    --bg-main: #F8F9FA; --bg-card: #FFFFFF; --text-main: #1F2937; --text-muted: #6B7280;
-    --border-color: #E5E7EB; --toolbar-bg: #F9FAFB;
+    --bg-main: #F8F9FA;
+    --bg-card: #FFFFFF;
+    --text-main: #1F2937;
+    --text-muted: #6B7280;
+    --border-color: #E5E7EB;
+    --toolbar-bg: #F9FAFB;
 }
+
 body.dark-mode {
-    --bg-main: #111827; --bg-card: #1F2937; --text-main: #F9FAFB; --text-muted: #9CA3AF;
-    --border-color: #374151; --toolbar-bg: #1F2937;
+    --bg-main: #111827;
+    --bg-card: #1F2937;
+    --text-main: #F9FAFB;
+    --text-muted: #9CA3AF;
+    --border-color: #374151;
+    --toolbar-bg: #1F2937;
 }
+
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 body { background-color: var(--bg-main); color: var(--text-main); min-height: 100vh; position: relative; transition: background 0.3s, color 0.3s; }
-a { color: inherit; }
-.login-card, main, .panel, .modal-box, header, nav, .notif, .stat { background-color: var(--bg-card); color: var(--text-main); border-color: var(--border-color); }
+a { color: inherit; text-decoration: none; }
 
+.login-card, main, .panel, .modal-box, header, nav, .notif, .stat, .card {
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    border-color: var(--border-color);
+}
+
+/* ====================================================================
+   ##  SCHEDA DI ACCESSO E LOGIN STILE NEXUS
+   ==================================================================== */
 .center { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 24px; min-height: 100vh; padding: 24px 16px; }
 .login-card { padding: 35px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05); width: 100%; max-width: 380px; border: 1px solid var(--border-color); }
 .login-card h2 { margin-bottom: 8px; text-align: center; font-weight: 600; font-size: 24px; }
 .login-card .sub { text-align: center; font-size: 14px; color: var(--text-muted); margin-bottom: 24px; }
+
+.login-nexus-card { width: 100%; max-width: 420px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 16px; box-shadow: 0 10px 30px rgba(143, 91, 157, 0.12); padding: 32px; display: flex; flex-direction: column; align-items: center; }
+.login-nexus-badge { width: 110px; height: 110px; border-radius: 20px; background: #FFFFFF; box-shadow: 0 10px 25px rgba(180, 120, 165, 0.30); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; padding: 6px; }
+.login-nexus-badge svg { width: 100%; height: 100%; display: block; }
+.login-nexus-title { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.login-nexus-title .nx, .login-nexus-title .sep, .login-nexus-title .ln { font-size: 20px; font-weight: 700; color: #8f5b9d; text-transform: uppercase; }
+.login-nexus-sub { font-size: 13px; color: #8f5b9d; text-align: center; margin-bottom: 20px; }
+.login-nexus-form { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.login-nexus-field { position: relative; display: flex; align-items: center; }
+.login-nexus-field .icon { position: absolute; left: 16px; color: #8f5b9d; pointer-events: none; display: flex; }
+.login-nexus-field input { width: 100%; height: 48px; padding: 0 16px 0 48px; border-radius: 999px; border: 1px solid #d8c5d8; background: var(--bg-card); color: var(--text-main); font-size: 15px; }
+.login-nexus-field input:focus { outline: none; border-color: #be82ad; box-shadow: 0 0 0 3px #f1d6ec; }
+.login-nexus-btn { width: 100%; height: 48px; border-radius: 999px; background: linear-gradient(135deg, #8f5b9d 0%, #7e4d96 100%); color: #fff; font-weight: 600; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; border: none; margin-top: 6px; }
+.login-nexus-links { width: 100%; border-top: 1px solid var(--border-color); margin-top: 24px; padding-top: 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 13px; }
+.login-nexus-links a { color: #8f5b9d; font-weight: 500; }
+.login-nexus-links a:hover { text-decoration: underline; }
+
 .form-group { margin-bottom: 18px; }
 .form-group label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
 .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 11px 14px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 14px; background: var(--bg-card); color: var(--text-main); transition: all 0.2s; }
@@ -45,33 +89,52 @@ a { color: inherit; }
 .link { display: block; text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); text-decoration: none; transition: color 0.2s; }
 .link:hover { color: var(--focus); text-decoration: underline; }
 
+/* ====================================================================
+   ##  BOTTONI E COMPONENTI INTERATTIVI
+   ==================================================================== */
 .btn { display: inline-block; padding: 11px 18px; background: linear-gradient(135deg, #B79AE0 0%, #9B72CF 100%); color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: 500; cursor: pointer; text-decoration: none; text-align: center; box-shadow: 0 2px 5px rgba(155, 114, 207, 0.3); transition: all 0.2s ease; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(155, 114, 207, 0.4); opacity: .95; }
 .btn.full { display: block; width: 100%; margin-top: 12px; }
 .btn.sec { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-color); box-shadow: none; }
 .btn.sec:hover { background: var(--toolbar-bg); border-color: var(--lilac-dark); transform: none; }
 .btn.small { padding: 6px 12px; font-size: 13px; }
-.btn.ok { background: linear-gradient(135deg, #34A853 0%, #137333 100%); }
-.btn.danger { background: linear-gradient(135deg, #EA4335 0%, #C5221F 100%); }
 
+/* ====================================================================
+   ##  HEADER, NAVIGAZIONE E MENU A TENDINA
+   ==================================================================== */
 header { background: var(--bg-card); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); border-top: 4px solid var(--lilac-dark); }
 header.admin { border-top-color: #111827; }
 header h1 { font-size: 20px; font-weight: 500; }
 header .who { font-size: 14px; display: flex; align-items: center; gap: 12px; }
+
 .avatar { width: 32px; height: 32px; background-color: var(--soft); color: var(--lilac-dark); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; border: 1px solid var(--lilac); }
+
 nav { display: flex; gap: 4px; padding: 0 28px; background: var(--bg-card); border-bottom: 1px solid var(--border-color); flex-wrap: wrap; }
 nav a { padding: 12px 18px; font-size: 15px; color: var(--text-muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 500; transition: color 0.2s; }
 nav a:hover { color: var(--text-main); }
 nav a.active { color: var(--lilac-dark); border-bottom-color: var(--lilac-dark); }
 .badge { background: var(--lilac); color: #374151; border-radius: 12px; padding: 2px 8px; font-size: 11px; margin-left: 6px; font-weight: 600; }
-.badge.warn { background: #F59E0B; color: #fff; }
-.badge.ok { background: #10B981; color: #fff; }
+.badge:empty { display: none; }
 
 main { border-radius: 12px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); padding: 32px; width: calc(100% - 32px); max-width: 1150px; margin: 28px auto; border: 1px solid var(--border-color); }
 h3.title { margin-bottom: 24px; font-size: 20px; font-weight: 600; }
 .back { color: var(--focus); font-size: 13px; margin-bottom: 16px; display: inline-block; text-decoration: none; font-weight: 500; }
 .back:hover { text-decoration: underline; }
 
+/* Menu a tendina header dipendente */
+.head-menu { position: relative; }
+.head-menu h1 { cursor: pointer; outline: none; display: inline-block; padding: 4px 8px; border-radius: 6px; transition: background 0.2s; }
+.head-menu h1:hover { background: var(--border-color); }
+.head-menu .nav-drop { display: none; position: absolute; top: 100%; left: 0; min-width: 260px; background: var(--bg-card); border-radius: 8px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); border: 1px solid var(--border-color); z-index: 20; padding: 8px 0; margin-top: 4px; }
+.head-menu:hover .nav-drop, .head-menu:focus-within .nav-drop { display: block; }
+.head-menu .nav-drop a { display: block; padding: 10px 16px; color: var(--text-main); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.2s; }
+.head-menu .nav-drop a:hover { background: var(--toolbar-bg); }
+.head-menu .nav-drop a.active { background: var(--soft); color: var(--lilac-dark); }
+.head-menu .nav-cap { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
+
+/* ====================================================================
+   ##  TOOLBAR, TABELLE E BADGE DI STATO
+   ==================================================================== */
 .toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; align-items: flex-end; background: var(--toolbar-bg); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color); }
 .toolbar .f { display: flex; flex-direction: column; font-size: 13px; gap: 6px; font-weight: 500; }
 .toolbar .grow { flex: 1; }
@@ -90,9 +153,16 @@ tr:hover td { background: var(--toolbar-bg); }
 .pill.bad { background: var(--danger-bg); color: var(--danger-fg); }
 .pill.none { background: var(--border-color); color: var(--text-muted); border-style: dashed; }
 
+/* ====================================================================
+   ##  NOTIFICHE, STATISTICHE E COMPONENTI
+   ==================================================================== */
+.notif { border-radius: 8px; border: 1px solid var(--border-color); padding: 16px 20px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; transition: box-shadow 0.2s; }
+.notif.unread { border-left: 4px solid var(--lilac-dark); background: var(--toolbar-bg); }
+.notif .meta { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 24px; }
 .stat { border-radius: 10px; border: 1px solid var(--border-color); border-top: 4px solid var(--lilac-dark); padding: 16px 20px; }
-.stat b { display: block; font-size: 28px; font-weight: 600; margin-bottom: 4px; }
+.stat b { display: block; font-size: 28px; font-weight: 600; margin-bottom: 4px; min-height: 34px; }
 .stat span { font-size: 13px; color: var(--text-muted); font-weight: 500; }
 
 .panel { border-radius: 10px; border: 1px solid var(--border-color); padding: 32px; max-width: 500px; }
@@ -103,90 +173,103 @@ tr:hover td { background: var(--toolbar-bg); }
 .req-block .sent-toggle:checked ~ .result { display: block; }
 .req-block .sent-toggle:checked ~ form { display: none; }
 
-.head-menu { position: relative; }
-.head-menu h1 { cursor: pointer; outline: none; display: inline-block; padding: 4px 8px; border-radius: 6px; transition: background 0.2s; }
-.head-menu h1:hover { background: var(--border-color); }
-.head-menu .nav-drop { display: none; position: absolute; top: 100%; left: 0; min-width: 260px; background: var(--bg-card); border-radius: 8px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1); border: 1px solid var(--border-color); z-index: 20; padding: 8px 0; margin-top: 4px; }
-.head-menu:hover .nav-drop, .head-menu:focus-within .nav-drop { display: block; }
-.head-menu .nav-drop a { display: block; padding: 10px 16px; color: var(--text-main); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.2s; }
-.head-menu .nav-drop a:hover { background: var(--toolbar-bg); }
-.head-menu .nav-drop a.active { background: var(--soft); color: var(--lilac-dark); }
-.head-menu .nav-cap { display: block; margin-top: 4px; padding: 10px 16px 4px; border-top: 1px solid var(--border-color); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; }
+/* Box Admin per inserimento/modifica rapida dispositivo in inventario */
+.admin-box-form { display: none; margin-bottom: 24px; background: var(--toolbar-bg); padding: 20px; border-radius: 8px; border: 1px solid var(--border-color); }
+.admin-box-form.open { display: block; }
 
+/* Pulsante Flottante Dark Mode */
 .dark-mode-toggle { position: fixed; bottom: 20px; left: 20px; z-index: 9999; background: var(--bg-card); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
-
-/* Form inline "Aggiungi dispositivo" nell'inventario */
-#admin-nuovo-dispositivo-box { display: none; background: var(--toolbar-bg); border: 1px solid var(--border-color); border-radius: 10px; padding: 20px 24px; margin-bottom: 24px; }
-#admin-nuovo-dispositivo-box.open { display: block; }
-#admin-nuovo-dispositivo-box h4 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
-.nuovo-dispositivo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; align-items: end; }
-.nuovo-dispositivo-grid .form-group { margin-bottom: 0; }
-.nuovo-dispositivo-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-
-/* Notifiche di assegnazione (area dipendente) */
-.notif-card { border: 1px solid var(--border-color); border-radius: 10px; padding: 20px 24px; margin-bottom: 16px; background: var(--bg-card); border-left: 4px solid #F59E0B; display: flex; flex-direction: column; gap: 12px; }
-.notif-card.accepted { border-left-color: #10B981; }
-.notif-card.declined { border-left-color: #EF4444; }
-.notif-card h4 { font-size: 15px; font-weight: 600; margin: 0; }
-.notif-card .notif-meta { font-size: 13px; color: var(--text-muted); }
-.notif-card .notif-device-info { font-size: 14px; background: var(--toolbar-bg); padding: 10px 14px; border-radius: 6px; border: 1px solid var(--border-color); }
-.notif-card .notif-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     </style>
 </head>
 <body>
 
+<!-- PULSANTE FLOTTANTE ATTIVAZIONE MODALITÀ SCURA -->
 <div class="dark-mode-toggle" onclick="toggleDarkMode()">
     🌙 <span>Modalità Scura</span>
 </div>
 
-<!-- PAGINA 1 - LOGIN -->
+<!-- ====================================================================
+     SEZIONE 1: SCHERMATA DI LOGIN (#login)
+     ==================================================================== -->
 <section class="page" id="login">
 <div class="center">
-    <div class="login-card">
-        <h2>Log In</h2>
-        <p class="sub">Inserisci le tue credenziali</p>
+    <div class="login-nexus-card">
+        <div class="login-nexus-badge">
+            <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Nexus Device Hub">
+                <defs>
+                    <linearGradient id="nxCubeGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#B79AE0"/><stop offset="100%" stop-color="#7E4D96"/></linearGradient>
+                    <linearGradient id="nxFaceLeft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#E8D8F5"/><stop offset="100%" stop-color="#B79AE0"/></linearGradient>
+                    <linearGradient id="nxFaceRight" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9B72CF"/><stop offset="100%" stop-color="#5E3479"/></linearGradient>
+                </defs>
+                <circle cx="100" cy="90" r="78" fill="none" stroke="#C9A9E0" stroke-width="1.5" stroke-dasharray="3 6" opacity="0.7"/>
+                <circle cx="22" cy="90" r="3.5" fill="#8F5B9D"/><circle cx="178" cy="90" r="3.5" fill="#8F5B9D"/><circle cx="100" cy="12" r="3.5" fill="#8F5B9D"/>
+                <polygon points="100,38 140,62 100,86 60,62" fill="url(#nxCubeGrad)"/>
+                <polygon points="60,62 100,86 100,134 60,110" fill="url(#nxFaceLeft)"/>
+                <polygon points="140,62 100,86 100,134 140,110" fill="url(#nxFaceRight)"/>
+                <polyline points="60,62 100,38 140,62 100,86 60,62" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+                <line x1="100" y1="86" x2="100" y2="134" stroke="#FFFFFF" stroke-width="2"/>
+                <circle cx="100" cy="80" r="16" fill="#FFFFFF"/>
+                <polyline points="92,80 98,86 108,74" fill="none" stroke="#8F5B9D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <text x="100" y="168" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="800" letter-spacing="5" fill="#1F2937">NEXUS</text>
+            </svg>
+        </div>
+        <div class="login-nexus-title">
+            <span class="nx">Nexus</span><span class="sep">·</span><span class="ln">Log In</span>
+        </div>
+        <p class="login-nexus-sub">Device Management</p>
         
-        <div id="login-error" style="color: #C5221F; background: #FCE8E6; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px; display: none; text-align: center; font-weight: 500; border: 1px solid #C5221F;"></div>
+        <div id="login-error" style="color: #C5221F; background: #FCE8E6; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px; display: none; text-align: center; font-weight: 500; border: 1px solid #C5221F; width: 100%;"></div>
 
-        <form id="login-form" autocomplete="off">
-            <div class="form-group">
-                <label for="login-user">Username</label>
-                <input type="text" id="login-user" name="username" placeholder="inserisci il tuo username" required>
+        <form id="login-form" class="login-nexus-form">
+            <div class="login-nexus-field">
+                <span class="icon">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                </span>
+                <input type="text" id="login-user" name="username" placeholder="Username" required>
             </div>
-            <div class="form-group">
-                <label for="login-pass">Password</label>
-                <input type="password" id="login-pass" name="password" placeholder="inserisci la password" autocomplete="new-password">
-                <div class="hint">Primo accesso dipendente? Lascia vuota la password.</div>
+            <div class="login-nexus-field" style="margin-top:14px;">
+                <span class="icon">
+                    <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                </span>
+                <input type="password" id="login-pass" name="password" placeholder="Password">
             </div>
-            <button type="submit" class="btn full">Entra</button>
+            <div class="hint" style="padding-left:4px; margin-bottom:4px;">Primo accesso dipendente? Lascia vuota la password.</div>
+            <button type="submit" class="login-nexus-btn">Entra</button>
         </form>
-        <a href="#attivazione" class="link">Primo accesso: attiva il tuo account</a>
-        <a href="#cambio-password" class="link">Cambio password obbligatorio (Admin)</a>
-        <a href="#password-dimenticata" class="link">Password dimenticata?</a>
+
+        <div class="login-nexus-links">
+            <a href="#attivazione">Primo accesso: attiva il tuo account</a>
+            <a href="#cambio-password">Cambio password obbligatorio (Admin)</a>
+            <a href="#password-dimenticata">Password dimenticata?</a>
+        </div>
     </div>
 </div>
 </section>
 
-<!-- PAGINA PASSWORD DIMENTICATA -->
+<!-- ====================================================================
+     SEZIONE 2: RECUPERO PASSWORD (#password-dimenticata)
+     ==================================================================== -->
 <section class="page" id="password-dimenticata">
 <div class="center">
     <div class="login-card req-block" style="max-width: 420px;">
         <input type="checkbox" id="forgot-sent" class="sent-toggle">
+        
         <form id="forgot-form">
             <h2>Recupero Password</h2>
             <p class="sub">Invia una richiesta di reset all'amministratore</p>
             <div class="msg info">Inserisci il tuo username. L'amministratore riceverà una notifica immediata e genererà un codice temporaneo di attivazione.</div>
             <div class="form-group">
                 <label for="forgot-username">Username o Email</label>
-                <input type="text" id="forgot-username" name="username" placeholder="es. l.bianchi" required>
+                <input type="text" id="forgot-username" name="username" required>
             </div>
             <div class="form-group">
                 <label for="forgot-reason">Motivo o note aggiuntive</label>
-                <textarea id="forgot-reason" name="reason" rows="3" placeholder="Es. Password smarrita..."></textarea>
+                <textarea id="forgot-reason" name="reason" rows="3"></textarea>
             </div>
-            <button type="submit" class="btn full" style="cursor: pointer;">Invia richiesta all'Admin</button>
+            <button type="submit" class="btn full">Invia richiesta all'Admin</button>
             <a href="#login" class="link">Torna al login</a>
         </form>
+
         <div class="result" style="text-align: center; padding: 10px 0;">
             <h2 style="color: var(--success-fg); margin-bottom: 10px;">Richiesta Inviata!</h2>
             <p class="sub">È stata inviata con successo una notifica al pannello dell'amministratore.</p>
@@ -198,25 +281,28 @@ tr:hover td { background: var(--toolbar-bg); }
 </div>
 </section>
 
-<!-- PAGINA 2 - CAMBIO PASSWORD OBBLIGATORIO -->
+<!-- ====================================================================
+     SEZIONE 3: CAMBIO PASSWORD OBBLIGATORIO (#cambio-password)
+     ==================================================================== -->
 <section class="page" id="cambio-password">
 <div class="center">
     <div class="login-card">
         <h2>Cambio password</h2>
-        <p class="sub">Primo accesso con l'account <b id="cambio-user-label">admin</b>: scegli una nuova password.</p>
-        <form id="cambio-password-form" autocomplete="off">
+        <p class="sub">Primo accesso con l'account <b data-user-name></b>: scegli una nuova password.</p>
+        <form id="cambio-password-form">
             <div class="form-group">
                 <label for="cambio-password-old">Password attuale</label>
-                <input type="password" id="cambio-password-old" value="admin" disabled autocomplete="new-password">
+                <input type="password" id="cambio-password-old" disabled>
             </div>
             <div class="form-group">
                 <label for="cambio-password-new">Nuova password</label>
-                <input type="password" id="cambio-password-new" required autocomplete="new-password">
+                <input type="password" id="cambio-password-new" required>
+                <div class="strength"><div id="cambio-password-strength"></div></div>
                 <div class="hint">Almeno 10 caratteri, con maiuscole, minuscole, numeri e simboli.</div>
             </div>
             <div class="form-group">
                 <label for="cambio-password-conf">Conferma nuova password</label>
-                <input type="password" id="cambio-password-conf" required autocomplete="new-password">
+                <input type="password" id="cambio-password-conf" required>
             </div>
             <button type="submit" class="btn full">Salva e continua</button>
         </form>
@@ -225,29 +311,32 @@ tr:hover td { background: var(--toolbar-bg); }
 </div>
 </section>
 
-<!-- PAGINA 3 - ATTIVAZIONE ACCOUNT -->
+<!-- ====================================================================
+     SEZIONE 4: ATTIVAZIONE ACCOUNT DIPENDENTE (#attivazione)
+     ==================================================================== -->
 <section class="page" id="attivazione">
 <div class="center">
     <div class="login-card">
         <h2>Attivazione account</h2>
         <p class="sub">Inserisci il codice temporaneo e scegli la tua password.</p>
-        <form id="attivazione-form" autocomplete="off">
+        <form id="attivazione-form">
             <div class="form-group">
                 <label for="attivazione-user">Username</label>
-                <input type="text" id="attivazione-user" name="username" placeholder="il tuo username" required>
+                <input type="text" id="attivazione-user" name="username" required>
             </div>
             <div class="form-group">
                 <label for="attivazione-code">Codice temporaneo</label>
-                <input type="text" id="attivazione-code" name="code" placeholder="es. ABC-123" required>
+                <input type="text" id="attivazione-code" name="code" required>
             </div>
             <div class="form-group">
                 <label for="attivazione-new">Nuova password</label>
-                <input type="password" id="attivazione-new" required autocomplete="new-password">
+                <input type="password" id="attivazione-new" required>
+                <div class="strength"><div id="attivazione-password-strength"></div></div>
                 <div class="hint">Almeno 10 caratteri con maiuscole, minuscole e numeri.</div>
             </div>
             <div class="form-group">
                 <label for="attivazione-conf">Conferma password</label>
-                <input type="password" id="attivazione-conf" required autocomplete="new-password">
+                <input type="password" id="attivazione-conf" required>
             </div>
             <button type="submit" class="btn full">Attiva account</button>
         </form>
@@ -256,7 +345,9 @@ tr:hover td { background: var(--toolbar-bg); }
 </div>
 </section>
 
-<!-- PAGINA 4 - AREA DIPENDENTE -->
+<!-- ====================================================================
+     SEZIONE 5: AREA DIPENDENTE - I miei dispositivi (#dipendente)
+     ==================================================================== -->
 <section class="page" id="dipendente">
 <header>
     <div class="head-menu">
@@ -268,40 +359,53 @@ tr:hover td { background: var(--toolbar-bg); }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" id="dipendente-avatar" data-user-avatar>LB</div><span id="dipendente-username-display" data-user-name>l.bianchi</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
-    <!-- Sezione Notifiche (nascosta di default) -->
-    <div id="dipendente-notifiche-wrap" style="display:none;">
-        <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px;">
-            <h3 class="title" style="margin:0;">📩 Dispositivi da confermare</h3>
-            <span class="badge warn" id="dipendente-notifiche-count">0</span>
-        </div>
-        <div id="dipendente-notifiche-list"></div>
-    </div>
-
     <h3 class="title">I miei dispositivi</h3>
     <form class="toolbar" id="dipendente-search-form">
         <div class="f grow">Cerca nei miei beni<input type="text" id="dipendente-filter-q" name="q" placeholder="nome, modello, seriale..."></div>
         <div class="f">Categoria
-            <select id="dipendente-filter-cat" name="cat"><option value="">Tutte</option><option>Notebook</option><option>Smartphone</option><option>Monitor</option><option>Tablet</option><option>Stampante</option></select>
+            <select id="dipendente-filter-cat" name="cat">
+                <option value="">Tutte</option>
+                <option>Notebook</option>
+                <option>Smartphone</option>
+                <option>Monitor</option>
+                <option>Tablet</option>
+                <option>Stampante</option>
+            </select>
         </div>
         <div class="f">Stato
-            <select id="dipendente-filter-stato" name="stato"><option value="">Tutti</option><option>In uso</option><option>In magazzino</option><option>In riparazione</option><option>Dismesso</option></select>
+            <select id="dipendente-filter-stato" name="stato">
+                <option value="">Tutti</option>
+                <option>In uso</option>
+                <option>In magazzino</option>
+                <option>In riparazione</option>
+                <option>Dismesso</option>
+            </select>
         </div>
         <button type="submit" class="btn">Cerca</button>
         <a href="#dispositivo-form" class="btn sec">+ Aggiungi dispositivo</a>
     </form>
+
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr></thead>
+        <thead>
+            <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr>
+        </thead>
         <tbody id="dipendente-dispositivi-list"></tbody>
     </table>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 5 - AREA DIPENDENTE: form dispositivo -->
+<!-- ====================================================================
+     SEZIONE 6: AREA DIPENDENTE - Aggiungi/Modifica Dispositivo (#dispositivo-form)
+     ==================================================================== -->
 <section class="page" id="dispositivo-form">
 <header>
     <div class="head-menu">
@@ -313,29 +417,63 @@ tr:hover td { background: var(--toolbar-bg); }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
     <h3 class="title" id="dispositivo-form-title">Nuovo / modifica dispositivo</h3>
     <form class="panel" id="dispositivo-save-form">
         <input type="hidden" id="dispositivo-form-id" name="id">
-        <div class="form-group"><label for="dispositivo-form-name">Nome</label><input type="text" id="dispositivo-form-name" name="name" required></div>
-        <div class="form-group"><label for="dispositivo-form-cat">Categoria</label>
-            <select id="dispositivo-form-cat" name="cat"><option>Notebook</option><option>Smartphone</option><option>Monitor</option><option>Tablet</option><option>Stampante</option></select>
+        <div class="form-group">
+            <label for="dispositivo-form-name">Nome</label>
+            <input type="text" id="dispositivo-form-name" name="name" required>
         </div>
-        <div class="form-group"><label for="dispositivo-form-model">Modello</label><input type="text" id="dispositivo-form-model" name="model" required></div>
-        <div class="form-group"><label for="dispositivo-form-serial">Numero seriale</label><input type="text" id="dispositivo-form-serial" name="serial"></div>
-        <label class="check"><input type="checkbox" id="dispositivo-form-missing" name="missing"> Seriale mancante (verrà inviata una segnalazione)</label>
-        <div class="form-group"><label for="dispositivo-form-stato">Stato</label>
-            <select id="dispositivo-form-stato" name="stato"><option>In uso</option><option>In magazzino</option><option>In riparazione</option><option>Dismesso</option></select>
+        <div class="form-group">
+            <label for="dispositivo-form-cat">Categoria</label>
+            <select id="dispositivo-form-cat" name="cat">
+                <option>Notebook</option>
+                <option>Smartphone</option>
+                <option>Monitor</option>
+                <option>Tablet</option>
+                <option>Stampante</option>
+            </select>
         </div>
-        <div class="actions"><button type="submit" class="btn">Salva</button><a href="#dipendente" class="btn sec">Annulla</a></div>
+        <div class="form-group">
+            <label for="dispositivo-form-model">Modello</label>
+            <input type="text" id="dispositivo-form-model" name="model" required>
+        </div>
+        <div class="form-group">
+            <label for="dispositivo-form-serial">Numero seriale</label>
+            <input type="text" id="dispositivo-form-serial" name="serial">
+        </div>
+        <div class="form-group" style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="dispositivo-form-missing" name="missing" style="width: auto;">
+            <label for="dispositivo-form-missing" style="margin-bottom: 0; font-weight: normal;">Seriale mancante (verrà inviata una segnalazione all'amministratore)</label>
+        </div>
+        <div class="form-group">
+            <label for="dispositivo-form-stato">Stato</label>
+            <select id="dispositivo-form-stato" name="stato">
+                <option>In uso</option>
+                <option>In magazzino</option>
+                <option>In riparazione</option>
+                <option>Dismesso</option>
+            </select>
+        </div>
+        <div class="actions">
+            <button type="submit" class="btn">Salva</button>
+            <a href="#dipendente" class="btn sec">Annulla</a>
+        </div>
     </form>
 </main>
 </section>
 
-<!-- PAGINA 6 - AREA DIPENDENTE: richiesta credenziali -->
+<!-- ====================================================================
+     SEZIONE 7: AREA DIPENDENTE - Richiesta Cambio Credenziali (#richiesta-credenziali)
+     ==================================================================== -->
 <section class="page" id="richiesta-credenziali">
 <header>
     <div class="head-menu">
@@ -347,27 +485,36 @@ tr:hover td { background: var(--toolbar-bg); }
             <a href="#richiesta-dispositivo">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <h3 class="title">Richiesta cambio credenziali</h3>
     <div class="req-block">
         <input type="checkbox" id="richiesta-credenziali-sent" class="sent-toggle">
         <form class="panel" id="form-richiesta-credenziali">
-            <div class="msg info">La richiesta viene inviata all'amministratore.</div>
+            <div class="msg info">La richiesta viene inviata all'amministratore. Se approvata, riceverai un codice temporaneo.</div>
             <div class="form-group"><label>Username</label><input type="text" id="req-cred-username" data-user-name disabled></div>
-            <div class="form-group"><label>Motivo</label><textarea id="req-cred-reason" rows="3" placeholder="Descrivi la motivazione"></textarea></div>
-            <div class="actions"><button type="submit" class="btn">Invia richiesta</button><a href="#dipendente" class="btn sec">Annulla</a></div>
+            <div class="form-group"><label>Motivo</label><textarea id="req-cred-reason" rows="3"></textarea></div>
+            <div class="actions">
+                <button type="submit" class="btn">Invia richiesta</button>
+                <a href="#dipendente" class="btn sec">Annulla</a>
+            </div>
         </form>
         <div class="panel result">
-            <p><b>Richiesta inviata con successo.</b> ID: <b id="res-cred-id">RC-0000</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <p><b>Richiesta inviata con successo.</b> ID: <b id="res-cred-id"></b>, Stato: <span class="pill warn">In attesa</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 7 - AREA DIPENDENTE: richiesta nuovo dispositivo -->
+<!-- ====================================================================
+     SEZIONE 8: AREA DIPENDENTE - Richiesta Nuovo Dispositivo (#richiesta-dispositivo)
+     ==================================================================== -->
 <section class="page" id="richiesta-dispositivo">
 <header>
     <div class="head-menu">
@@ -379,46 +526,66 @@ tr:hover td { background: var(--toolbar-bg); }
             <a href="#richiesta-dispositivo" class="active">Richiesta nuovo dispositivo</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <main>
     <h3 class="title">Richiesta nuovo dispositivo</h3>
     <div class="req-block">
         <input type="checkbox" id="richiesta-dispositivo-sent" class="sent-toggle">
         <form class="panel" id="form-richiesta-dispositivo">
-            <div class="form-group"><label>Categoria</label><select id="req-disp-cat"><option>Notebook</option><option>Smartphone</option><option>Monitor</option></select></div>
-            <div class="form-group"><label>Modello o descrizione</label><input type="text" id="req-disp-model" placeholder="es. Dell Latitude 5440" required></div>
-            <div class="actions"><button type="submit" class="btn">Invia richiesta</button><a href="#dipendente" class="btn sec">Annulla</a></div>
+            <div class="form-group">
+                <label>Categoria</label>
+                <select id="req-disp-cat">
+                    <option>Notebook</option>
+                    <option>Smartphone</option>
+                    <option>Monitor</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Modello o descrizione</label>
+                <input type="text" id="req-disp-model" required>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn">Invia richiesta</button>
+                <a href="#dipendente" class="btn sec">Annulla</a>
+            </div>
         </form>
-        <div class="panel result">
-            <p><b>Richiesta inviata.</b> ID: <b id="res-disp-id">RD-0000</b>, Stato: <span class="pill warn">In attesa</span></p>
+        <div class="result" style="margin-top:15px;">
+            <p><b>Richiesta inviata.</b> ID: <b id="res-disp-id"></b>, Stato: <span class="pill warn">In attesa</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 8 - AREA ADMIN: utenti -->
+<!-- ====================================================================
+     SEZIONE 9: AREA ADMIN - Utenti e Sicurezza (#admin-utenti)
+     ==================================================================== -->
 <section class="page" id="admin-utenti">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div><span data-user-name>admin</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827"></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche"></span></a>
 </nav>
 <main>
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
-        <h3 class="title" style="margin:0;">Utenti e sicurezza</h3>
-        <a href="#admin-nuovo-utente" class="btn">+ Nuovo utente</a>
-    </div>
+    <h3 class="title">Utenti e sicurezza</h3>
     <div class="stats">
-        <div class="stat"><b id="stat-total-users">-</b><span>Utenti totali</span></div>
-        <div class="stat"><b id="stat-secure-users">-</b><span>Credenziali sicure</span></div>
-        <div class="stat"><b id="stat-fix-users">-</b><span>Da correggere</span></div>
-        <div class="stat"><b id="stat-pending-users">-</b><span>In attesa</span></div>
+        <div class="stat"><b id="stat-total-users"></b><span>Utenti totali</span></div>
+        <div class="stat"><b id="stat-secure-users"></b><span>Credenziali sicure</span></div>
+        <div class="stat"><b id="stat-fix-users"></b><span>Da correggere</span></div>
+        <div class="stat"><b id="stat-pending-users"></b><span>In attesa</span></div>
     </div>
     <div class="table-wrap">
     <table>
@@ -429,16 +596,22 @@ tr:hover td { background: var(--toolbar-bg); }
 </main>
 </section>
 
-<!-- PAGINA 9 - AREA ADMIN: nuovo utente -->
+<!-- ====================================================================
+     SEZIONE 10: AREA ADMIN - Nuovo Utente (#admin-nuovo-utente)
+     ==================================================================== -->
 <section class="page" id="admin-nuovo-utente">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div><span data-user-name>admin</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827"></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-2">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-nuovo"></span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
@@ -446,123 +619,130 @@ tr:hover td { background: var(--toolbar-bg); }
     <form class="panel" id="admin-nuovo-utente-form">
         <div class="form-group"><label>Username</label><input type="text" id="new-user-username" required></div>
         <div class="form-group"><label>Nome e cognome</label><input type="text" id="new-user-fullname" required></div>
-        <div class="form-group"><label>Email</label><input type="email" id="new-user-email" required></div>
         <div class="actions"><button type="submit" class="btn">Crea utente</button><a href="#admin-utenti" class="btn sec">Annulla</a></div>
     </form>
-
-    <!-- Div per mostrare il codice generato -->
-    <div id="activation-code-result" style="display:none; margin-top: 20px; padding: 15px; background: #E6F4EA; border: 1px solid #137333; border-radius: 8px;">
-        <h4 style="color: #137333; margin-bottom: 8px;">Utente creato con successo!</h4>
-        <p>Comunica questo codice al dipendente per l'attivazione:</p>
-        <div style="font-size: 24px; font-weight: bold; letter-spacing: 2px; margin: 10px 0; color: #137333;" id="generated-code">----</div>
-    </div>
 </main>
 </section>
 
-<!-- PAGINA 10 - AREA ADMIN: dispositivi utente -->
+<!-- ====================================================================
+     SEZIONE 11: AREA ADMIN - Dispositivi Utente (#admin-utente-dispositivi)
+     ==================================================================== -->
 <section class="page" id="admin-utente-dispositivi">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div><span data-user-name>admin</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827"></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-3">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-udisp"></span></a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
     <h3 class="title" id="admin-utente-disp-title">Dispositivi utente</h3>
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr></thead>
+        <thead>
+            <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th></tr>
+        </thead>
         <tbody id="admin-utente-dispositivi-list"></tbody>
     </table>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 11 - AREA ADMIN: inventario -->
+<!-- ====================================================================
+     SEZIONE 12: AREA ADMIN - Inventario Dispositivi (#admin-dispositivi)
+     ==================================================================== -->
 <section class="page" id="admin-dispositivi">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div><span data-user-name>admin</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827"></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-4">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-inv"></span></a>
 </nav>
 <main>
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:10px;">
-        <h3 class="title" style="margin:0;">Inventario dispositivi</h3>
-        <div style="display:flex; gap:10px; align-items:center;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px;">
+        <h3 class="title" style="margin-bottom: 0;">Inventario dispositivi</h3>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <button type="button" class="btn small" id="toggle-nuovo-dispositivo">+ Nuovo Dispositivo</button>
+            <button type="button" class="btn sec small" onclick="esportaExcel()">Esporta Excel</button>
             <input type="file" id="excel-file" accept=".xlsx, .xls" style="display:none;" onchange="importaExcel()">
-            <button class="btn sec" onclick="document.getElementById('excel-file').click()">Importa Excel</button>
-            <button class="btn sec" onclick="esportaExcel()">Esporta Excel</button>
-            <button type="button" class="btn" id="toggle-nuovo-dispositivo">+ Aggiungi dispositivo</button>
+            <button type="button" class="btn sec small" onclick="document.getElementById('excel-file').click()">Importa Excel</button>
         </div>
     </div>
 
-    <!-- Form Inline per aggiungere dispositivo (Admin) -->
-    <div id="admin-nuovo-dispositivo-box">
-        <h4>Aggiungi / Modifica dispositivo</h4>
-        <div id="nuovo-dispositivo-message" style="font-weight:500; margin-bottom:12px;"></div>
+    <div id="import-message" style="margin-bottom: 16px; font-size: 13px; font-weight: 500;"></div>
+
+    <div class="admin-box-form" id="admin-nuovo-dispositivo-box">
+        <h4 style="margin-bottom: 16px; font-size: 16px; font-weight: 600;">Gestione Dispositivo (Admin)</h4>
         <form id="admin-nuovo-dispositivo-form">
-            <!-- QUESTO E' IL CAMPO FONDAMENTALE CHE MANCAVA -->
             <input type="hidden" id="nd-id">
-            
-            <div class="nuovo-dispositivo-grid">
-                <div class="form-group">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-name">Nome</label>
-                    <input type="text" id="nd-name" name="name" placeholder="es. Laptop ufficio" required>
+                    <input type="text" id="nd-name" required>
                 </div>
-                <div class="form-group">
+                <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-cat">Categoria</label>
-                    <select id="nd-cat" name="cat">
-                        <option>Notebook</option><option>Smartphone</option><option>Monitor</option>
-                        <option>Tablet</option><option>Stampante</option>
+                    <select id="nd-cat">
+                        <option>Notebook</option>
+                        <option>Smartphone</option>
+                        <option>Monitor</option>
+                        <option>Tablet</option>
+                        <option>Stampante</option>
                     </select>
                 </div>
-                <div class="form-group">
+                <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-model">Modello</label>
-                    <input type="text" id="nd-model" name="model" placeholder="es. Dell Latitude 5440" required>
+                    <input type="text" id="nd-model" required>
                 </div>
-                <div class="form-group">
-                    <label for="nd-serial">Numero seriale</label>
-                    <input type="text" id="nd-serial" name="serial" placeholder="es. SN-123456">
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="nd-serial">Seriale</label>
+                    <input type="text" id="nd-serial">
                 </div>
-                <div class="form-group">
-                    <label for="nd-dipendente">Assegna a dipendente</label>
-                    <select id="nd-dipendente" name="dipendente">
-                        <option value="">-- Nessuno (in magazzino) --</option>
-                        <!-- Popolato dinamicamente dal JS -->
-                    </select>
-                </div>
-                <div class="form-group">
+                <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-stato">Stato</label>
-                    <select id="nd-stato" name="stato">
+                    <select id="nd-stato">
                         <option>In uso</option>
                         <option>In magazzino</option>
                         <option>In riparazione</option>
                         <option>Dismesso</option>
                     </select>
                 </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="nd-dipendente">Assegnato a</label>
+                    <select id="nd-dipendente">
+                        <option value="">-- Nessuno (in magazzino) --</option>
+                    </select>
+                </div>
             </div>
-            <div class="nuovo-dispositivo-actions">
-                <button type="submit" class="btn">Salva dispositivo</button>
-                <button type="button" class="btn sec" id="annulla-nuovo-dispositivo">Annulla</button>
+            <div id="nuovo-dispositivo-message" style="margin: 10px 0; font-size: 13px;"></div>
+            <div style="display: flex; gap: 10px; margin-top: 12px;">
+                <button type="submit" class="btn small">Salva dispositivo</button>
+                <button type="button" class="btn sec small" id="annulla-nuovo-dispositivo">Annulla</button>
             </div>
         </form>
     </div>
 
-    <div id="import-message" style="font-weight:500; margin-bottom:15px;"></div>
     <div class="stats">
-        <div class="stat"><b id="inv-stat-tot">-</b><span>Totali</span></div>
-        <div class="stat"><b id="inv-stat-uso">-</b><span>In uso</span></div>
-        <div class="stat"><b id="inv-stat-rip">-</b><span>Riparazione</span></div>
-        <div class="stat"><b id="inv-stat-err">-</b><span>Seriale mancante</span></div>
+        <div class="stat"><b id="inv-stat-tot"></b><span>Totali</span></div>
+        <div class="stat"><b id="inv-stat-uso"></b><span>In uso</span></div>
+        <div class="stat"><b id="inv-stat-rip"></b><span>Riparazione</span></div>
+        <div class="stat"><b id="inv-stat-err"></b><span>Seriale mancante</span></div>
     </div>
+    
     <div class="table-wrap">
     <table>
         <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th><th>Azioni</th></tr></thead>
@@ -572,41 +752,53 @@ tr:hover td { background: var(--toolbar-bg); }
 </main>
 </section>
 
-<!-- PAGINA 12 - AREA ADMIN: dettaglio dispositivo -->
+<!-- ====================================================================
+     SEZIONE 13: AREA ADMIN - Dettaglio Dispositivo (#admin-dispositivo-dettaglio)
+     ==================================================================== -->
 <section class="page" id="admin-dispositivo-dettaglio">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div><span data-user-name>admin</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827"></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
-    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-5">0</span></a>
+    <a href="#admin-notifiche">Notifiche<span class="badge" id="admin-badge-notifiche-det"></span></a>
 </nav>
 <main>
     <a href="#admin-dispositivi" class="back">← Torna all'inventario</a>
     <h3 class="title">Dettaglio dispositivo</h3>
     <div class="panel">
         <dl class="detail" id="admin-detail-content">
-            <dt>Nome</dt><dd id="det-name">-</dd>
-            <dt>Categoria</dt><dd id="det-cat">-</dd>
-            <dt>Stato</dt><dd id="det-status">-</dd>
+            <dt>Nome</dt><dd id="det-name"></dd>
+            <dt>Categoria</dt><dd id="det-cat"></dd>
+            <dt>Stato</dt><dd id="det-status"></dd>
         </dl>
         <div class="actions"><a href="#admin-dispositivi" class="btn">Chiudi</a></div>
     </div>
 </main>
 </section>
 
-<!-- PAGINA 13 - AREA ADMIN: centro notifiche -->
+<!-- ====================================================================
+     SEZIONE 14: AREA ADMIN - Centro Notifiche (#admin-notifiche)
+     ==================================================================== -->
 <section class="page" id="admin-notifiche">
 <header class="admin">
     <h1>Area Amministratore</h1>
-    <div class="who"><div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827">AD</div><span data-user-name>admin</span><button class="btn sec small" onclick="logout()">Esci</button></div>
+    <div class="who">
+        <div class="avatar" data-user-avatar style="background:#E5E7EB; color:#111827"></div>
+        <span data-user-name></span>
+        <a href="#login" class="btn sec small">Esci</a>
+    </div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
-    <a href="#admin-notifiche" class="active">Notifiche<span class="badge" id="admin-badge-notifiche-6">0</span></a>
+    <a href="#admin-notifiche" class="active">Notifiche<span class="badge" id="admin-badge-notifiche-2"></span></a>
 </nav>
 <main>
     <h3 class="title">Centro notifiche</h3>
@@ -614,6 +806,7 @@ tr:hover td { background: var(--toolbar-bg); }
 </main>
 </section>
 
+<!-- Inclusione dello script JavaScript principale di gestione -->
 <script src="/js/main.js"></script>
 </body>
 </html>
