@@ -1,12 +1,11 @@
 # backend/app.py
 import os
-import time
 from flask import Flask, render_template, redirect, url_for
-from sqlalchemy.exc import OperationalError
+from flask_migrate import Migrate # <-- NUOVO IMPORT
 from database import db
 from models import User, Asset
 from routes import api_bp
-from security import jwt # <--- 1. IMPORTIAMO L'ISTANZA JWT DAL TUO SECURITY.PY
+from security import jwt
 
 def create_app():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -29,14 +28,16 @@ def create_app():
     app.config['SQLALCHEMY_DATABASE_URI'] = f"mysql+pymysql://{db_user}:{db_password}@{db_host}:3306/{db_name}"
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-    # 2. CONFIGURAZIONE JWT (Fondamentale per far funzionare il login)
+    # Configurazione JWT
     app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'super-segreto-da-cambiare-in-produzione')
     
-    # Inizializzazione Database
+    # Inizializzazione Database e JWT
     db.init_app(app)
-    
-    # 3. INIZIALIZZAZIONE JWT NELL'APP FLASK
     jwt.init_app(app) 
+    
+    # --- INIZIALIZZAZIONE ALEMBIC ---
+    migrate = Migrate(app, db)
+    # -------------------------------
 
     # Registrazione Rotte API
     app.register_blueprint(api_bp)
@@ -50,20 +51,8 @@ def create_app():
     def index():
         return redirect(url_for('login_page'))
 
-    # Connessione Database
-    with app.app_context():
-        retries = 5
-        while retries > 0:
-            try:
-                db.create_all()
-                print("Connessione al database riuscita e tabelle verificate/create.")
-                break
-            except OperationalError:
-                retries -= 1
-                print(f"Database non ancora pronto. Tentativi rimasti: {retries}. Attesa di 3 secondi...")
-                time.sleep(3)
-        else:
-            raise Exception("Impossibile connettersi al database MySQL dopo diversi tentativi.")
+    # NOTA: Ho rimosso il blocco "with app.app_context(): db.create_all()..."
+    # perché ora le tabelle vengono create e aggiornate tramite Alembic.
 
     return app
 
