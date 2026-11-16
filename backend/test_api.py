@@ -24,9 +24,9 @@ from app import app
 # ---------------------------------------------------------------------------
 # CONFIGURAZIONE
 # ---------------------------------------------------------------------------
-PREFIX = "/api"
+PREFIX = ""
 ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "admin123"          # <-- cambia con quella del DB di test
+ADMIN_PASSWORD = "admin"
 EMPLOYEE_PASSWORD = "Password!Test1"
 ACTIVATION_KEYS = ("activation_code", "code", "activationCode", "codice")
 
