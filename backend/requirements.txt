@@ -19,3 +19,5 @@ openpyxl
 pandas
 odfpy
 reportlab
+alembic
+Flask-Migrate
