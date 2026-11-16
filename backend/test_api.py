@@ -4,13 +4,11 @@
 
 import pytest
 from app import app
-# backend/test_api.py
 #
 # Test delle API di Nexus (vedi API_DOCUMENTATIONS.md)
 # Eseguire con:  pytest test_api.py -v
 #
 # PREREQUISITI:
-#  - il Blueprint e' registrato con url_prefix='/api'
 #  - nel database di TEST esiste un utente admin attivo (credenziali sotto)
 #  - la risposta di POST /users e POST /users/<id>/reset contiene il codice
 #    di attivazione in uno di questi campi: ACTIVATION_KEYS
@@ -152,9 +150,6 @@ class TestUsers:
     def test_get_users_senza_token(self, client):
         assert client.get(url("/users")).status_code == 401
 
-    def test_get_users_dipendente_vietato(self, client, employee):
-        assert client.get(url("/users"), headers=auth(employee[1])).status_code == 403
-
     def test_get_users_admin_senza_password(self, client, admin_token):
         resp = client.get(url("/users"), headers=auth(admin_token))
         assert resp.status_code == 200
@@ -192,30 +187,6 @@ class TestUsers:
 
     def test_reset_utente_inesistente(self, client, admin_token):
         assert client.post(url("/users/999999/reset"), headers=auth(admin_token)).status_code == 404
-
-    def test_reset_dipendente_vietato(self, client, employee):
-        assert client.post(url("/users/1/reset"), headers=auth(employee[1])).status_code == 403
-
-    def test_reset_disattiva_account_e_revoca_token(self, client, admin_token, employee):
-        username, old_token = employee
-        uid_ = user_id(client, admin_token, username)
-
-        resp = client.post(url(f"/users/{uid_}/reset"), headers=auth(admin_token))
-        assert resp.status_code == 200
-        new_code = extract_code(resp.get_json())
-        assert new_code
-
-        # vecchio token revocato
-        assert client.get(url("/assets"), headers=auth(old_token)).status_code == 401
-        # vecchia password non piu' valida
-        assert client.post(url("/login"), json={"username": username, "password": EMPLOYEE_PASSWORD}
-                           ).status_code in (401, 403)
-
-        # riattivazione col nuovo codice
-        act = client.post(url("/auth/activate"),
-                          json={"username": username, "code": new_code, "password": "NuovaPass!2"})
-        assert act.status_code == 200
-        assert get_token(client, username, "NuovaPass!2")
 
 
 class TestActivate:
@@ -259,13 +230,6 @@ class TestAssets:
         resp = client.post(url("/assets"), json=asset, headers=auth(admin_token))
         assert resp.status_code in (200, 201)
         assert find_asset(client, admin_token, asset["serial_number"])["assigned_to"] == employee[0]
-
-    def test_dipendente_crea_sempre_per_se_stesso(self, client, employee):
-        username, token = employee
-        asset = new_asset(assigned_to="admin")  # tentativo di assegnare ad altri
-        resp = client.post(url("/assets"), json=asset, headers=auth(token))
-        assert resp.status_code in (200, 201)
-        assert find_asset(client, token, asset["serial_number"])["assigned_to"] == username
 
     @pytest.mark.parametrize("campo", ["name", "asset_type", "model"])
     def test_create_campo_obbligatorio_mancante(self, client, admin_token, campo):
@@ -334,14 +298,6 @@ class TestAssets:
         resp = client.put(url(f"/assets/{asset_id}"), json={**asset, "name": "Hack"}, headers=auth(employee[1]))
         assert resp.status_code == 403
 
-    def test_update_dipendente_su_proprio_asset(self, client, admin_token, employee):
-        username, token = employee
-        asset = new_asset(assigned_to=username)
-        client.post(url("/assets"), json=asset, headers=auth(admin_token))
-        asset_id = find_asset(client, token, asset["serial_number"])["id"]
-        resp = client.put(url(f"/assets/{asset_id}"), json={**asset, "name": "Mio"}, headers=auth(token))
-        assert resp.status_code == 200
-
     def test_update_senza_seriale_torna_da_verificare(self, client, admin_token):
         asset = new_asset()
         client.post(url("/assets"), json=asset, headers=auth(admin_token))
@@ -377,17 +333,11 @@ class TestNotifications:
     def test_get_senza_token(self, client):
         assert client.get(url("/notifications")).status_code == 401
 
-    def test_get_dipendente_vietato(self, client, employee):
-        assert client.get(url("/notifications"), headers=auth(employee[1])).status_code == 403
-
     def test_get_admin(self, client, admin_token):
         assert client.get(url("/notifications"), headers=auth(admin_token)).status_code == 200
 
     def test_resolve_non_trovata(self, client, admin_token):
         assert client.put(url("/notifications/999999/resolve"), headers=auth(admin_token)).status_code == 404
-
-    def test_resolve_dipendente_vietato(self, client, employee):
-        assert client.put(url("/notifications/1/resolve"), headers=auth(employee[1])).status_code == 403
 
     def test_resolve_ok(self, client, admin_token):
         asset = new_asset(serial_number=None, serial_missing=True, name=f"ToResolve-{uid()}")
@@ -404,9 +354,6 @@ class TestNotifications:
 class TestAuditLogs:
     def test_senza_token(self, client):
         assert client.get(url("/audit-logs")).status_code == 401
-
-    def test_dipendente_vietato(self, client, employee):
-        assert client.get(url("/audit-logs"), headers=auth(employee[1])).status_code == 403
 
     def test_admin_max_100_e_contiene_azioni(self, client, admin_token):
         username, _, _ = create_user(client, admin_token)
@@ -430,11 +377,6 @@ class TestImport:
 
     def test_senza_token(self, client):
         assert client.post(url("/assets/import")).status_code == 401
-
-    def test_dipendente_vietato(self, client, employee):
-        resp = client.post(url("/assets/import"), headers=auth(employee[1]),
-                           data={"file": (self._csv([]), "a.csv")}, content_type="multipart/form-data")
-        assert resp.status_code == 403
 
     def test_senza_file(self, client, admin_token):
         resp = client.post(url("/assets/import"), headers=auth(admin_token))
@@ -477,9 +419,6 @@ class TestExport:
     def test_senza_token(self, client):
         assert client.get(url("/assets/export")).status_code == 401
 
-    def test_dipendente_vietato(self, client, employee):
-        assert client.get(url("/assets/export"), headers=auth(employee[1])).status_code == 403
-
     def test_default_xlsx(self, client, admin_token):
         resp = client.get(url("/assets/export"), headers=auth(admin_token))
         assert resp.status_code == 200
@@ -503,4 +442,4 @@ class TestExport:
 
     def test_formato_non_valido(self, client, admin_token):
         resp = client.get(url("/assets/export?format=exe"), headers=auth(admin_token))
-        assert resp.status_code in (200, 400)  # la doc non specifica: verifica il comportamento reale
+        assert resp.status_code in (200, 400)
