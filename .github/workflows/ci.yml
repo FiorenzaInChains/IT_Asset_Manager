@@ -49,3 +49,16 @@ jobs:
         cd backend
         flask db upgrade
         pytest test_api.py -v
+
+    - name: Run migrations, seed and tests
+      env:
+        MYSQL_USER: root
+        MYSQL_PASSWORD: root
+        MYSQL_HOST: 127.0.0.1
+        MYSQL_DATABASE: it_asset_manager
+        JWT_SECRET_KEY: test-jwt-secret-key
+      run: |
+        cd backend
+        flask db upgrade
+        python seed.py
+        pytest test_api.py -v
