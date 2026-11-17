@@ -18,6 +18,7 @@ import secrets
 import hashlib
 import uuid # <-- AGGIUNTO: Per generare asset_tag univoci
 import pandas as pd
+from app import limiter
 
 # --- IMPORT PER LA GENERAZIONE DEL PDF ---
 from reportlab.lib import colors
@@ -33,6 +34,7 @@ api_bp = Blueprint('api', __name__)
 # =====================================================================
 
 @api_bp.route('/login', methods=['POST'])
+@limiter.limit("5 per minute")
 def login():
     
     # Endpoint per il login. Riceve username e password, verifica l'hash 

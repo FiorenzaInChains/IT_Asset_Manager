@@ -6,6 +6,8 @@ from database import db
 from models import User, Asset
 from routes import api_bp
 from security import jwt
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 def create_app():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +35,15 @@ def create_app():
     
     # Limite massimo di 5 MB per l'upload di file (protezione da DoS)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
+    
+    # Inizializza il Rate Limiter (evita attacchi brute-force sul login)
+    global limiter
+    limiter = Limiter(
+        get_remote_address,
+        app=app,
+        default_limits=["200 per day", "50 per hour"],
+        storage_uri="memory://"
+    )
     
     # Inizializzazione Database e JWT
     db.init_app(app)
