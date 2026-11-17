@@ -18,7 +18,7 @@ import secrets
 import hashlib
 import uuid # <-- AGGIUNTO: Per generare asset_tag univoci
 import pandas as pd
-from app import limiter
+from extensions import limiter
 
 # --- IMPORT PER LA GENERAZIONE DEL PDF ---
 from reportlab.lib import colors
