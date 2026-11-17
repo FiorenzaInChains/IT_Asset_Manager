@@ -31,6 +31,9 @@ def create_app():
     # Configurazione JWT
     app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'super-segreto-da-cambiare-in-produzione')
     
+    # Limite massimo di 5 MB per l'upload di file (protezione da DoS)
+    app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
+    
     # Inizializzazione Database e JWT
     db.init_app(app)
     jwt.init_app(app) 
