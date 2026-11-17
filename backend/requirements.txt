@@ -21,3 +21,4 @@ odfpy
 reportlab
 alembic
 Flask-Migrate
+gunicorn
