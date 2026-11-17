@@ -38,7 +38,7 @@ jobs:
         pip install -r backend/requirements.txt
         pip install -r backend/requirements-dev.txt
 
-    - name: Run migrations, seed and tests
+    - name: Run migrations and seed
       env:
         MYSQL_USER: root
         MYSQL_PASSWORD: root
@@ -49,4 +49,15 @@ jobs:
         cd backend
         flask db upgrade
         python seed.py
+
+    - name: Run tests
+      env:
+        MYSQL_USER: root
+        MYSQL_PASSWORD: root
+        MYSQL_HOST: 127.0.0.1
+        MYSQL_DATABASE: it_asset_manager
+        JWT_SECRET_KEY: test-jwt-secret-key
+        RATELIMIT_ENABLED: "false"
+      run: |
+        cd backend
         pytest test_api.py -v
