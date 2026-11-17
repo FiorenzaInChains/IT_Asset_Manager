@@ -6,6 +6,7 @@ from database import db
 from models import User, Asset
 from routes import api_bp
 from security import jwt
+from extensions import limiter
 
 def create_app():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -33,6 +34,14 @@ def create_app():
     
     # Limite massimo di 5 MB per l'upload di file (protezione da DoS)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
+    
+    # Permette di disattivare il rate limiter (es. nei test)
+    app.config['RATELIMIT_ENABLED'] = os.getenv('RATELIMIT_ENABLED', 'true').lower() == 'true'
+    limiter.init_app(app)
+    
+    # Inizializza il Rate Limiter (evita attacchi brute-force sul login)
+    limiter.init_app(app)
+    
     
     # Inizializzazione Database e JWT
     db.init_app(app)
