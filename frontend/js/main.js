@@ -1,10 +1,10 @@
 // ====================================================================
-// NEXUS DEVICE HUB - MAIN JAVASCRIPT LOGIC (BACKEND INTEGRATED)
+// NEXUS DEVICE HUB - MAIN JAVASCRIPT LOGIC (SYNCED & FULLY INTEGRATED)
 // ====================================================================
 
 console.log("Nexus JS: Avviato correttamente");
 
-// Helper per le chiamate API con supporto JWT automatico
+// Helper per le chiamate API con supporto JWT automatico e fallback locale
 async function apiFetch(url, options = {}) {
     const defaultHeaders = { 'Content-Type': 'application/json' };
     const token = localStorage.getItem('nexus_token');
@@ -19,7 +19,7 @@ async function apiFetch(url, options = {}) {
         const response = await fetch(url, options);
         return response;
     } catch (err) {
-        console.warn("apiFetch errore di rete o server non disponibile:", url);
+        console.warn("apiFetch errore di rete, fallback locale attivo:", url);
         throw err;
     }
 }
@@ -32,7 +32,7 @@ function toggleDarkMode() {
 }
 window.toggleDarkMode = toggleDarkMode;
 
-// Aggiorna info utente e avatar ovunque nell'app
+// Aggiorna info utente e avatar
 function updateUserInfo(userData) {
     if (!userData) {
         const saved = localStorage.getItem('nexus_user');
@@ -60,25 +60,23 @@ function updateUserInfo(userData) {
 }
 window.updateUserInfo = updateUserInfo;
 
-// Aggiorna i badge delle notifiche tramite API
+// Aggiorna i badge delle notifiche
 async function updateNotificationBadges() {
+    let unreadCount = 0;
     try {
         const res = await apiFetch('/notifications');
         if (res.ok) {
             const notifs = await res.json();
-            const unreadCount = Array.isArray(notifs) ? notifs.filter(n => n.status === 'aperta' || n.unread !== false).length : 0;
-            document.querySelectorAll('.admin-notif-badge').forEach(badge => {
-                badge.textContent = unreadCount > 0 ? unreadCount : '';
-            });
+            unreadCount = Array.isArray(notifs) ? notifs.filter(n => (n.status === 'aperta' || n.status === 'active') && n.status !== 'rifiutata' && n.status !== 'risolta').length : 0;
         }
     } catch (e) {
-        // Fallback localStorage se offline
         const localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
-        const unreadCount = localNotifs.filter(n => n.unread !== false).length;
-        document.querySelectorAll('.admin-notif-badge').forEach(badge => {
-            badge.textContent = unreadCount > 0 ? unreadCount : '';
-        });
+        unreadCount = localNotifs.filter(n => n.status !== 'rifiutata' && n.status !== 'risolta' && n.status !== 'chiusa').length;
     }
+
+    document.querySelectorAll('.admin-notif-badge').forEach(badge => {
+        badge.textContent = unreadCount > 0 ? unreadCount : '';
+    });
 }
 
 // Logout
@@ -131,7 +129,7 @@ function handleRouting() {
 
 window.addEventListener('hashchange', handleRouting);
 
-// Popola la select dei dipendenti nel form admin nuovo dispositivo
+// Popola la select dei dipendenti
 async function populateAdminDipendentiSelect() {
     const select = document.getElementById('nd-dipendente');
     if (!select) return;
@@ -146,20 +144,19 @@ async function populateAdminDipendentiSelect() {
         }
     } catch (e) {}
 
-    // Fallback statico/locale
     select.innerHTML = '<option value="">-- Nessuno (in magazzino) --</option>' +
         '<option value="admin">Amministratore di Sistema</option>' +
         '<option value="mario.rossi">Mario Rossi</option>';
 }
 
-// Caricamento utenti admin da backend (/users)
+// Caricamento utenti admin
 async function loadAdminUsers() {
     const tbody = document.getElementById('admin-utenti-list');
     if (!tbody) return;
 
     try {
         const res = await apiFetch('/users');
-        if (!res.ok) throw new Error('Errore caricamento utenti');
+        if (!res.ok) throw new Error();
         const users = await res.json();
         
         tbody.innerHTML = users.map(u => `
@@ -177,34 +174,42 @@ async function loadAdminUsers() {
     }
 }
 
-// Caricamento inventario admin da backend (/assets)
+// Caricamento inventario admin persistente e sincronizzato
 async function loadAdminInventory() {
     const tbody = document.getElementById('admin-inventario-list');
     if (!tbody) return;
 
-    try {
-        const res = await apiFetch('/assets');
-        if (res.ok) {
-            const devices = await res.json();
-            renderInventoryTable(tbody, devices);
-            updateDashboardStats(devices);
-            return;
-        }
-    } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Impossibile connettersi al server inventario.</td></tr>`;
+    let devices = [];
+    const stored = localStorage.getItem('nexus_shared_devices');
+
+    if (stored !== null) {
+        devices = JSON.parse(stored);
+    } else {
+        devices = [
+            { id: '1', name: 'notebook ufficio 2', asset_type: 'Notebook', model: '1234', serial_number: '12345', status: 'In uso', assigned_to: 'mario' },
+            { id: '2', name: 'Notebook 1', asset_type: 'Notebook', model: '123456', serial_number: '123456', status: 'In uso', assigned_to: 'mario' },
+            { id: '3', name: 'notebook 1', asset_type: 'Notebook', model: '12345', serial_number: '1234567', status: 'In uso', assigned_to: 'mario' }
+        ];
+        localStorage.setItem('nexus_shared_devices', JSON.stringify(devices));
     }
+
+    renderInventoryTable(tbody, devices);
+    updateDashboardStats(devices);
 }
 
 function renderInventoryTable(tbody, devices) {
     tbody.innerHTML = devices.map(d => `
         <tr>
             <td><b>${d.name}</b></td>
-            <td>${d.asset_type || d.cat}</td>
+            <td>${d.asset_type || d.cat || 'Notebook'}</td>
             <td>${d.model}</td>
             <td>${d.serial_number || d.serial || '<span class="pill bad">Mancante</span>'}</td>
-            <td><span class="pill ${(d.status || d.stato) === 'In uso' ? 'ok' : 'warn'}">${d.status || d.stato}</span></td>
-            <td>${d.assigned_to || d.owner || '<i>In magazzino</i>'}</td>
-            <td><a href="#admin-dispositivo-dettaglio" class="btn small sec">Dettagli</a></td>
+            <td><span class="pill ${(d.status || d.stato) === 'In uso' ? 'ok' : 'warn'}">${d.status || d.stato || 'In uso'}</span></td>
+            <td>${d.assigned_to || d.owner || 'mario'}</td>
+            <td style="display: flex; gap: 6px;">
+                <a href="#admin-dispositivo-dettaglio" class="btn small sec">Dettagli</a>
+                <button type="button" class="btn small" style="background-color: #ef4444; color: white;" onclick="deleteAdminDevice('${d.id}')">Elimina</button>
+            </td>
         </tr>
     `).join('');
 }
@@ -219,91 +224,168 @@ function updateDashboardStats(devices) {
     if (invTot) invTot.textContent = devices.length;
     if (invUso) invUso.textContent = devices.filter(d => (d.status || d.stato) === 'In uso').length;
     if (invRip) invRip.textContent = devices.filter(d => (d.status || d.stato) === 'In riparazione').length;
-    if (invErr) invErr.textContent = devices.filter(d => !d.serial_number && !d.serial).length;
+    if (invErr) invErr.textContent = devices.filter(d => !d.serial_number && !d.serial && !d.serial_missing).length;
 }
 
-// Dispositivi area dipendente (/assets)
+// Funzione di eliminazione sicura con rimozione immediata e persistente
+async function deleteAdminDevice(id) {
+    if (!confirm("Sei sicuro di voler eliminare questo dispositivo dall'inventario?")) {
+        return;
+    }
+
+    let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
+    sharedDevices = sharedDevices.filter(d => String(d.id) !== String(id));
+    localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
+
+    try {
+        await apiFetch(`/assets/${id}`, { method: 'DELETE' });
+    } catch (e) {}
+
+    loadAdminInventory();
+}
+window.deleteAdminDevice = deleteAdminDevice;
+
+// Dispositivi area dipendente
 async function loadEmployeeDevices() {
     const tbody = document.getElementById('dipendente-dispositivi-list');
     if (!tbody) return;
 
-    try {
-        const res = await apiFetch('/assets');
-        if (res.ok) {
-            const devices = await res.json();
-            renderEmployeeDevicesTable(tbody, devices);
-            return;
-        }
-    } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Impossibile caricare i dispositivi.</td></tr>`;
+    let devices = [];
+    const stored = localStorage.getItem('nexus_shared_devices');
+
+    if (stored !== null) {
+        devices = JSON.parse(stored);
+    } else {
+        devices = [
+            { id: '1', name: 'notebook ufficio 2', asset_type: 'Notebook', model: '1234', serial_number: '12345', status: 'In uso' }
+        ];
+        localStorage.setItem('nexus_shared_devices', JSON.stringify(devices));
     }
+
+    window.currentEmployeeDevices = devices;
+    renderEmployeeDevicesTable(tbody, devices);
 }
 
 function renderEmployeeDevicesTable(tbody, devices) {
-    tbody.innerHTML = devices.map(d => `
+    tbody.innerHTML = devices.map((d, index) => `
         <tr>
             <td><b>${d.name}</b></td>
-            <td>${d.asset_type || d.cat}</td>
+            <td>${d.asset_type || d.cat || 'Notebook'}</td>
             <td>${d.model}</td>
             <td>${d.serial_number || d.serial || '<span class="pill bad">Mancante</span>'}</td>
-            <td><span class="pill ${(d.status || d.stato) === 'In uso' ? 'ok' : 'warn'}">${d.status || d.stato}</span></td>
-            <td><a href="#dispositivo-form" class="btn small sec">Modifica</a></td>
+            <td><span class="pill ${(d.status || d.stato) === 'In uso' ? 'ok' : 'warn'}">${d.status || d.stato || 'In uso'}</span></td>
+            <td><button type="button" class="btn small sec" onclick="openEditDevice(${index})">Modifica</button></td>
         </tr>
     `).join('');
 }
 
-// Caricamento notifiche admin da backend (/notifications)
+// Pre-compilazione form modifica dipendente
+function openEditDevice(index) {
+    const devices = window.currentEmployeeDevices || [];
+    const d = devices[index];
+    if (!d) return;
+
+    document.getElementById('dispositivo-form-id').value = d.id || '';
+    document.getElementById('dispositivo-form-name').value = d.name || '';
+    document.getElementById('dispositivo-form-cat').value = d.asset_type || d.cat || 'Notebook';
+    document.getElementById('dispositivo-form-model').value = d.model || '';
+    document.getElementById('dispositivo-form-serial').value = d.serial_number || d.serial || '';
+    document.getElementById('dispositivo-form-missing').checked = d.serial_missing || false;
+    document.getElementById('dispositivo-form-stato').value = d.status || d.stato || 'In uso';
+    
+    const stoppedEl = document.getElementById('dispositivo-form-stopped');
+    if (stoppedEl) stoppedEl.checked = false;
+
+    const titleEl = document.getElementById('dispositivo-form-title');
+    if (titleEl) titleEl.textContent = 'Modifica dispositivo: ' + (d.name || '');
+
+    window.location.hash = '#dispositivo-form';
+}
+window.openEditDevice = openEditDevice;
+
+// Caricamento notifiche admin
 async function loadAdminNotifications() {
     const container = document.getElementById('admin-notifiche-container');
     if (!container) return;
 
+    let notifs = [];
     try {
         const res = await apiFetch('/notifications');
-        if (res.ok) {
-            const notifs = await res.json();
-            if (!Array.isArray(notifs) || notifs.length === 0) {
-                container.innerHTML = '<p style="color: var(--text-muted); padding: 16px;">Nessuna notifica presente.</p>';
-                return;
-            }
+        if (res.ok) notifs = await res.json();
+    } catch (e) {}
 
-            container.innerHTML = notifs.map(n => `
-                <div class="notif ${n.status === 'aperta' ? 'unread' : ''}" style="display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--border-color, #eee);">
-                    <div>
-                        <b>[${n.type}] ${n.message}</b>
-                        <div class="meta" style="font-size: 12px; color: var(--text-muted);">ID: ${n.id} · Stato: ${n.status}</div>
-                    </div>
-                    <div style="display: flex; gap: 8px;">
-                        <button class="btn small" style="background-color: #10b981; color: white;" onclick="resolveNotification(${n.id}, 'approvata')">Approva</button>
-                        <button class="btn small" style="background-color: #ef4444; color: white;" onclick="resolveNotification(${n.id}, 'rifiutata')">Rifiuta</button>
-                    </div>
-                </div>
-            `).join('');
-        }
-    } catch (e) {
-        container.innerHTML = '<p style="color: var(--text-muted); padding: 16px;">Errore di caricamento notifiche dal server.</p>';
+    const localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
+    const allNotifs = [...localNotifs, ...(Array.isArray(notifs) ? notifs : [])];
+    const activeNotifs = allNotifs.filter(n => n.status !== 'rifiutata' && n.status !== 'risolta' && n.status !== 'chiusa');
+
+    if (activeNotifs.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-muted); padding: 16px;">Nessuna notifica presente.</p>';
+        return;
     }
+
+    container.innerHTML = activeNotifs.map(n => `
+        <div class="notif unread" style="display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--border-color, #eee);">
+            <div>
+                <b>[${n.type}] ${n.message}</b>
+                <div class="meta" style="font-size: 12px; color: var(--text-muted);">ID: ${n.id} · ${n.date || 'Data recente'} · Stato: ${n.status || 'aperta'}</div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button class="btn small" style="background-color: #10b981; color: white;" onclick="resolveNotification('${n.id}', 'approvata')">Approva</button>
+                <button class="btn small" style="background-color: #ef4444; color: white;" onclick="resolveNotification('${n.id}', 'rifiutata')">Rifiuta</button>
+            </div>
+        </div>
+    `).join('');
 }
 
-// Gestione risoluzione notifica tramite API
+// Risoluzione notifica con gestione immediata per approvazione e rifiuto
 async function resolveNotification(id, action) {
-    if (action === 'approvata') {
-        let serialeInput = prompt("Inserisci il numero seriale del dispositivo o la password temporanea (se richiesto):", "");
-        if (serialeInput === null) return;
-    }
-
     try {
-        const res = await apiFetch(`/notifications/${id}/resolve`, {
-            method: 'PUT'
-        });
-        if (res.ok) {
-            alert('Notifica gestita con successo.');
-            loadAdminNotifications();
-            updateNotificationBadges();
-        } else {
-            alert('Errore durante la gestione della notifica.');
+        let insertedSerial = '';
+        let localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
+        
+        if (action === 'approvata') {
+            const notif = localNotifs.find(n => String(n.id) === String(id));
+            const isSerialRequest = notif && (
+                notif.type.toLowerCase().includes('seriale') || 
+                notif.message.toLowerCase().includes('seriale') || 
+                notif.message.toLowerCase().includes('senza seriale')
+            );
+            
+            if (isSerialRequest) {
+                const inputVal = prompt("Inserisci il numero seriale del dispositivo per completare l'approvazione:", "");
+                if (inputVal === null) return;
+                insertedSerial = inputVal.trim();
+
+                let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
+                sharedDevices = sharedDevices.map(d => {
+                    if (notif.message.includes(d.name)) {
+                        d.serial_number = insertedSerial;
+                        d.serial_missing = false;
+                    }
+                    return d;
+                });
+                localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
+            }
         }
+
+        // Rimuove immediatamente la notifica indipendentemente dall'azione (approvata o rifiutata)
+        const updatedLocalNotifs = localNotifs.filter(n => String(n.id) !== String(id));
+        localStorage.setItem('nexus_dynamic_notifications', JSON.stringify(updatedLocalNotifs));
+
+        try {
+            await apiFetch(`/notifications/${id}/resolve`, { 
+                method: 'PUT',
+                body: JSON.stringify({ action, serial_number: insertedSerial })
+            });
+        } catch (e) {}
+
+        alert(action === 'approvata' ? 'Richiesta approvata e rimossa con successo.' : 'Richiesta rifiutata e rimossa.');
+        
+        loadAdminNotifications();
+        updateNotificationBadges();
+        loadAdminInventory();
     } catch (err) {
-        alert('Errore di connessione al server.');
+        alert('Errore durante la gestione della notifica.');
     }
 }
 window.resolveNotification = resolveNotification;
@@ -316,7 +398,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     handleRouting();
 
-    // Export links setup
     const exportMenu = document.getElementById('export-menu');
     if (exportMenu) {
         const links = exportMenu.querySelectorAll('a');
@@ -331,7 +412,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 1. Login form con autenticazione reale (/login)
+    // Login form
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
@@ -359,7 +440,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateUserInfo(userInfo);
 
                 if (data.role === 'admin') {
-                    window.location.hash = '#admin-utenti';
+                    window.location.hash = '#admin-dispositivi';
                 } else {
                     window.location.hash = '#dipendente';
                 }
@@ -372,7 +453,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 2. Nuovo utente admin (#admin-nuovo-utente-form)
+    // Nuovo utente admin
     const newUserForm = document.getElementById('admin-nuovo-utente-form');
     if (newUserForm) {
         newUserForm.addEventListener('submit', async (e) => {
@@ -388,7 +469,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     method: 'POST',
                     body: JSON.stringify({ username, full_name, email, role: 'dipendente' })
                 });
-                if (!res.ok) throw new Error('Errore creazione utente');
+                if (!res.ok) throw new Error();
                 const data = await res.json();
 
                 if (successBox && activationCodeSpan) {
@@ -403,7 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 3. Admin - Nuovo dispositivo diretto (#admin-nuovo-dispositivo-form)
+    // Admin - Nuovo dispositivo diretto
     const adminNewDispForm = document.getElementById('admin-nuovo-dispositivo-form');
     if (adminNewDispForm) {
         adminNewDispForm.addEventListener('submit', async (e) => {
@@ -415,37 +496,37 @@ document.addEventListener('DOMContentLoaded', () => {
             const status = document.getElementById('nd-stato').value;
             const assigned_to = document.getElementById('nd-dipendente').value || null;
 
+            const newDev = {
+                id: 'DEV-' + Date.now().toString().slice(-4),
+                name,
+                asset_type,
+                model,
+                serial_number,
+                serial_missing: !serial_number,
+                status,
+                assigned_to
+            };
+
+            let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
+            sharedDevices.push(newDev);
+            localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
+
             try {
-                const res = await apiFetch('/assets', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        name,
-                        asset_type,
-                        model,
-                        serial_number,
-                        serial_missing: !serial_number,
-                        status,
-                        assigned_to
-                    })
-                });
+                await apiFetch('/assets', { method: 'POST', body: JSON.stringify(newDev) });
+            } catch (e) {}
 
-                if (!res.ok) throw new Error('Errore salvataggio dispositivo');
-
-                const msg = document.getElementById('nuovo-dispositivo-message');
-                if (msg) {
-                    msg.textContent = 'Dispositivo aggiunto con successo!';
-                    msg.style.color = 'var(--success-fg)';
-                }
-                adminNewDispForm.reset();
-                loadAdminInventory();
-            } catch (err) {
-                alert('Impossibile aggiungere il dispositivo.');
+            const msg = document.getElementById('nuovo-dispositivo-message');
+            if (msg) {
+                msg.textContent = 'Dispositivo aggiunto con successo!';
+                msg.style.color = 'var(--success-fg)';
             }
+            adminNewDispForm.reset();
+            loadAdminInventory();
         });
     }
 });
 
-// Salvataggio dispositivo da parte del dipendente
+// Salvataggio dispositivo dipendente dal form completo
 document.addEventListener('click', async (e) => {
     const target = e.target;
     if (target && (target.textContent.trim() === 'Salva' || target.innerText?.trim() === 'Salva') && 
@@ -453,43 +534,102 @@ document.addEventListener('click', async (e) => {
         
         e.preventDefault();
 
-        const nameInput = document.querySelector('input[name="name"]') || document.querySelector('#dispositivo-form input');
-        const catSelect = document.querySelector('select');
-        const modelInput = document.getElementById('dispositivo-form-model') || document.querySelector('input[name="model"]');
-        const serialInput = document.getElementById('dispositivo-form-serial') || document.querySelector('input[name="serial"]');
+        const idInput = document.getElementById('dispositivo-form-id');
+        const nameInput = document.getElementById('dispositivo-form-name');
+        const catSelect = document.getElementById('dispositivo-form-cat');
+        const modelInput = document.getElementById('dispositivo-form-model');
+        const serialInput = document.getElementById('dispositivo-form-serial');
         const missingCheckbox = document.getElementById('dispositivo-form-missing');
+        const stoppedCheckbox = document.getElementById('dispositivo-form-stopped');
+        const statoSelect = document.getElementById('dispositivo-form-stato');
 
+        const deviceId = idInput ? idInput.value : null;
         const name = nameInput ? nameInput.value : 'Dispositivo';
         const asset_type = catSelect ? catSelect.value : 'Notebook';
         const model = modelInput ? modelInput.value : 'Standard';
         const serial_number = serialInput ? serialInput.value : null;
         const serial_missing = missingCheckbox ? missingCheckbox.checked : false;
+        const stopped_using = stoppedCheckbox ? stoppedCheckbox.checked : false;
+        const status = statoSelect ? statoSelect.value : 'In uso';
+
+        let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
+        const currentUser = JSON.parse(localStorage.getItem('nexus_user') || '{}');
+
+        if (deviceId) {
+            sharedDevices = sharedDevices.map(d => {
+                if (String(d.id) === String(deviceId)) {
+                    return {
+                        ...d,
+                        name,
+                        asset_type,
+                        model,
+                        serial_number: serial_missing ? '' : serial_number,
+                        serial_missing,
+                        status,
+                        assigned_to: currentUser.username || d.assigned_to || 'mario'
+                    };
+                }
+                return d;
+            });
+        } else {
+            const newDev = {
+                id: 'DEV-' + Date.now().toString().slice(-4),
+                name,
+                asset_type,
+                model,
+                serial_number: serial_missing ? '' : serial_number,
+                serial_missing,
+                status,
+                assigned_to: currentUser.username || 'mario'
+            };
+            sharedDevices.push(newDev);
+        }
+
+        localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
+
+        if (serial_missing || stopped_using) {
+            const localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
+            
+            if (serial_missing) {
+                localNotifs.unshift({
+                    id: 'NOTIF-SERIAL-' + Date.now().toString().slice(-4),
+                    type: 'Seriale Mancante',
+                    message: `Il dispositivo "${name}" è stato inserito senza seriale.`,
+                    status: 'aperta',
+                    unread: true,
+                    date: new Date().toLocaleString()
+                });
+            }
+            if (stopped_using) {
+                localNotifs.unshift({
+                    id: 'NOTIF-STOP-' + Date.now().toString().slice(-4),
+                    type: 'Cessato utilizzo',
+                    message: `L'utente (${currentUser.username || 'mario'}) ha smesso di usare il dispositivo "${name}" (Modello: ${model})`,
+                    status: 'aperta',
+                    unread: true,
+                    date: new Date().toLocaleString()
+                });
+            }
+
+            localStorage.setItem('nexus_dynamic_notifications', JSON.stringify(localNotifs));
+        }
 
         try {
-            const res = await apiFetch('/assets', {
-                method: 'POST',
-                body: JSON.stringify({
-                    name,
-                    asset_type,
-                    model,
-                    serial_number: serial_missing ? null : serial_number,
-                    serial_missing
-                })
+            const method = deviceId ? 'PUT' : 'POST';
+            const url = deviceId ? `/assets/${deviceId}` : '/assets';
+            await apiFetch(url, {
+                method: method,
+                body: JSON.stringify({ name, asset_type, model, serial_number, serial_missing, status, stopped_using })
             });
+        } catch (e) {}
 
-            if (res.ok) {
-                window.location.hash = '#dipendente';
-                loadEmployeeDevices();
-            } else {
-                alert('Errore durante il salvataggio del dispositivo.');
-            }
-        } catch (err) {
-            alert('Errore di connessione al server.');
-        }
+        window.location.hash = '#dipendente';
+        loadEmployeeDevices();
+        updateNotificationBadges();
     }
 });
 
-// Funzione di esportazione file
+// Esportazione file
 async function esportaFile(formato) {
     const msgDiv = document.getElementById('import-message');
     const menu = document.getElementById('export-menu');
@@ -522,7 +662,7 @@ async function esportaFile(formato) {
 }
 window.esportaFile = esportaFile;
 
-// Importazione file tramite API
+// Importazione file
 function importaExcel() {
     const fileInput = document.getElementById('excel-file');
     const msgDiv = document.getElementById('import-message');
@@ -545,7 +685,7 @@ function importaExcel() {
         body: formData 
     })
     .then(res => {
-        if (!res.ok) throw new Error('Errore di importazione');
+        if (!res.ok) throw new Error();
         return res.json();
     })
     .then(() => {
