@@ -26,7 +26,7 @@ services:
       dockerfile: Dockerfile
     container_name: flask_backend
     restart: always
-    command: python app.py      # Comando avvio server Flask
+    command: gunicorn -w 4 -b 0.0.0.0:5000 app:app      # Comando avvio server Flask
     volumes:                    # Bind-mount per sviluppo locale, sincronizzazione locale dei dati con macchina host
       - ./backend:/app
       - ./frontend:/frontend    # Mappa la cartella frontend nel container
