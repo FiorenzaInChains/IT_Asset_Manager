@@ -459,6 +459,13 @@ def import_assets():
     file = request.files['file']
     if file.filename == '': 
         return jsonify({"error": "Nessun file selezionato"}), 400
+    
+    # Controlla la dimensione del file (max 5MB)
+    file.seek(0, 2)  # Vai alla fine del file
+    file_size = file.tell()
+    file.seek(0)     # Torna all'inizio
+    if file_size > 5 * 1024 * 1024:
+        return jsonify({"error": "Il file supera la dimensione massima di 5MB."}), 413
 
     filename = file.filename.lower()
     if not (filename.endswith('.xlsx') or filename.endswith('.csv') or filename.endswith('.ods')):
