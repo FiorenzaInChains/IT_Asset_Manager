@@ -34,9 +34,9 @@ services:
       - "5000:5000"
     env_file:                   # Caricamento variabili d'ambiente
       - .env
-    environment:                # Variabili ambiente specifiche per container web (hostname e debug)
+    environment:                # Variabili ambiente specifiche per container web (hostname)
       - DB_HOST=db
-      - FLASK_DEBUG=1 
+      
     depends_on:                 # Gestione ambiente. Flask si avvia solo se il servizio è sano ed operativo
       db:
         condition: service_healthy
