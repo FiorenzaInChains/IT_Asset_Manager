@@ -37,7 +37,6 @@ def create_app():
     
     # Permette di disattivare il rate limiter (es. nei test)
     app.config['RATELIMIT_ENABLED'] = os.getenv('RATELIMIT_ENABLED', 'true').lower() == 'true'
-    limiter.init_app(app)
     
     # Inizializza il Rate Limiter (evita attacchi brute-force sul login)
     limiter.init_app(app)
