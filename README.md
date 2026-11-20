@@ -55,28 +55,6 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
 ## Eseguire i test in locale
 docker compose exec -e RATELIMIT_ENABLED=false web pytest test_api.py -v
 
-## 📁 Struttura del Progetto
-
-IT_Asset_Manager/
-├── backend/
-│   ├── app.py               # Entry point Flask, configurazione e registrazione route
-│   ├── database.py          # Connessione e gestione del database MySQL
-│   ├── models.py            # Modelli / query su utenti, asset, audit log
-│   ├── routes.py            # Endpoint REST (auth, asset, utenti, export/import)
-│   ├── security.py          # JWT, hashing Argon2id, controllo ruoli
-│   ├── seed.py              # Dati iniziali (es. creazione primo admin)
-│   ├── requirements.txt     # Dipendenze Python
-│   └── Dockerfile
-├── frontend/
-│   ├── js/
-│   │   └── main.js          # Logica client (chiamate API, polling notifiche)
-│   └── templates/
-│       └── pagina_iniziale.html
-├── .env.example             # Modello delle variabili d'ambiente
-├── docker-compose.yaml      # Orchestrazione backend + MySQL
-├── .gitignore
-└── README.md
-
 ## 🔒 Sicurezza e Best Practice
 * Le password non vengono mai salvate in chiaro, ma solo come hash Argon2id.
 * Il file .env (con le credenziali) è escluso dal repository tramite .gitignore.
