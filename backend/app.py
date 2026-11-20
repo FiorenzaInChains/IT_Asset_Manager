@@ -29,8 +29,14 @@ def create_app():
     app.config['SQLALCHEMY_DATABASE_URI'] = f"mysql+pymysql://{db_user}:{db_password}@{db_host}:3306/{db_name}"
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-    # Configurazione JWT
-    app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'super-segreto-da-cambiare-in-produzione')
+    # Configurazione JWT (obbligatoria da variabile d'ambiente)
+    jwt_secret = os.getenv('JWT_SECRET_KEY')
+    if not jwt_secret:
+        raise RuntimeError(
+            "Variabile d'ambiente JWT_SECRET_KEY mancante. "
+            "Impostala nel file .env o nell'ambiente."
+        )
+    app.config['JWT_SECRET_KEY'] = jwt_secret
     
     # Limite massimo di 5 MB per l'upload di file (protezione da DoS)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
