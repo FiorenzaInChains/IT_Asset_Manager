@@ -8,36 +8,35 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-    ports:                      # Esposizione porta
-      - "3306:3306"
-    volumes:                    # Volume persistente, no perdita dati in caso di chiusura container
+    ports:                      # Esposizione porta limitata a localhost (non esposta sulla rete esterna)
+      - "127.0.0.1:3306:3306"
+    volumes:                    # Volume persistente, nessuna perdita dati in caso di chiusura container
       - mysql_data:/var/lib/mysql
-    networks:                   # isolamente rete interna condivisa con applicazione web
+    networks:                   # Rete interna isolata condivisa con applicazione web
       - app-net
-    healthcheck:                # Controllo periodico della salute del DB
+    healthcheck:                # Controllo periodico della salute del DB prima di avviare Flask
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  web:                          # Servizio Web, Flask basato su python 3.13-slim
+  web:                          # Servizio Web Flask basato su python 3.13-slim
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: flask_backend
     restart: always
-    command: gunicorn -w 4 -b 0.0.0.0:5000 app:app      # Comando avvio server Flask
-    volumes:                    # Bind-mount per sviluppo locale, sincronizzazione locale dei dati con macchina host
+    command: gunicorn -w 4 -b 0.0.0.0:5000 app:app      # Avvio server WSGI Gunicorn con 4 worker
+    volumes:                    # Bind-mount per sviluppo locale, sincronizza codice con la macchina host
       - ./backend:/app
       - ./frontend:/frontend    # Mappa la cartella frontend nel container
     ports:                      # Esposizione porta server Flask
       - "5000:5000"
-    env_file:                   # Caricamento variabili d'ambiente
+    env_file:                   # Caricamento variabili d'ambiente dal file .env
       - .env
-    environment:                # Variabili ambiente specifiche per container web (hostname)
-      - DB_HOST=db
-      
-    depends_on:                 # Gestione ambiente. Flask si avvia solo se il servizio è sano ed operativo
+    environment:                # Forza l'hostname del DB sul nome del servizio Docker (letto da app.py)
+      - MYSQL_HOST=db
+    depends_on:                 # Flask si avvia solo quando MySQL ha superato l'healthcheck
       db:
         condition: service_healthy
     networks:
@@ -47,12 +46,12 @@ services:
     image: phpmyadmin:latest
     container_name: phpmyadmin
     restart: always
-    ports:
-      - "8080:80"               # Accessibile da http://127.0.0.1:8080
+    ports:                      # Accessibile SOLO in locale da http://127.0.0.1:8080 (rete amministrativa)
+      - "127.0.0.1:8080:80"
     environment:
-      PMA_HOST: db              # Si collega al container 'db'
+      PMA_HOST: db              # Si collega al container 'db' sulla rete interna
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      # CONFIGURAZIONI PER RISOLVERE L'ERRORE DEI COOKIE SU HTTP
+      # Configurazioni per evitare errori sui cookie in HTTP locale
       PMA_ABSOLUTE_URI: 'http://127.0.0.1:8080/'
       PMA_COOKIE_SECURE: 'false'
       PMA_COOKIE_SAMESITE: 'Lax'
@@ -74,8 +73,8 @@ services:
       - N8N_PROTOCOL=http
       - NODE_ENV=production
       - GENERIC_TIMEZONE=Europe/Rome
-      # Chiave per criptare le credenziali salvate (cambiala in produzione)
-      - N8N_ENCRYPTION_KEY=super-segreto-nexus-n8n
+      # Chiave di cifratura letta dal file .env (mai hardcoded nel compose)
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
     volumes:
       - n8n_data:/home/node/.n8n  # Salva i workflow in modo persistente
     networks:
@@ -86,6 +85,6 @@ volumes:                        # Volumi persistenti globali
   mysql_data:
   n8n_data:                     # Volume per n8n
 
-networks:                       # Reti isolate comunicazione tra container interni
+networks:                       # Reti isolate per comunicazione tra container interni
   app-net:
     driver: bridge
