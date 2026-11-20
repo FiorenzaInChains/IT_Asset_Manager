@@ -5,6 +5,7 @@ from database import db
 from models import User
 from security import hash_password
 
+
 def crea_utenti():
     with app.app_context():
         # --- CREAZIONE ADMIN ---
@@ -16,10 +17,12 @@ def crea_utenti():
                 full_name='Amministratore',
                 password_hash=hash_password('admin'),
                 role='admin',
-                is_active=True
+                is_active=True,
+                # Da specifiche §3: l'admin iniziale deve cambiare la password al primo accesso
+                must_change_password=True
             )
             db.session.add(admin)
-            print("Utente admin creato.")
+            print("Utente admin creato (con cambio password obbligatorio al primo accesso).")
         else:
             print("L'utente admin esiste già.")
 
@@ -32,7 +35,8 @@ def crea_utenti():
                 full_name='Mario Rossi',
                 password_hash=hash_password('mario'),
                 role='dipendente',
-                is_active=True
+                is_active=True,
+                must_change_password=False
             )
             db.session.add(mario)
             print("Utente mario (dipendente) creato.")
@@ -41,6 +45,7 @@ def crea_utenti():
 
         db.session.commit()
         print("Database popolato con successo!")
+
 
 if __name__ == '__main__':
     crea_utenti()

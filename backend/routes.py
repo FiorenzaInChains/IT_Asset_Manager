@@ -155,7 +155,8 @@ def create_user():
         email=data['email'],
         full_name=data['full_name'],
         role=data.get('role', 'dipendente'),
-        password_hash="",
+        password_hash=None,           # Nullable finché l'utente non attiva l'account
+        must_change_password=False,   # Sceglierà la password personale in attivazione
         is_active=False
     )
     db.session.add(nuovo_utente)
@@ -201,9 +202,9 @@ def reset_user_password(user_id):
     now = utcnow_naive()
     before_state = json.dumps({"is_active": user.is_active})
 
-    # 1. Disattiva l'utente e cancella la vecchia password
+    # 1. Disattiva l'utente e cancella la vecchia password (torna NULL fino a riattivazione)
     user.is_active = False
-    user.password_hash = ""
+    user.password_hash = None
     user.password_changed_at = now
 
     # 2. Revoca istantanea: incrementando token_version, ogni access token precedente diventa non valido;
@@ -392,24 +393,37 @@ def get_assets():
     assets = query.order_by(Asset.id).all()
     return jsonify([a.to_dict() for a in assets]), 200
 
-
 @api_bp.route('/assets', methods=['POST'])
 @jwt_required()
 def create_asset():
     # Crea un nuovo dispositivo. Se il seriale manca, genera una notifica per l'Admin
     data = request.get_json()
-    current_user_id = get_jwt_identity()
+    current_user_id = int(get_jwt_identity())
     role = get_jwt().get("role")
 
     if not data or not data.get('name') or not data.get('asset_type') or not data.get('model'):
         return jsonify({"error": "Nome, tipo e modello sono obbligatori."}), 400
 
-    assigned_user = data.get('assigned_to') if role == 'admin' else db.session.get(User, current_user_id).username
+    # Risoluzione dell'utente assegnatario (relazione su assigned_user_id + username in assigned_to)
+    target_user = None
+    if role == 'admin':
+        if data.get('assigned_user_id'):
+            target_user = db.session.get(User, int(data['assigned_user_id']))
+            if not target_user:
+                return jsonify({"error": "Utente assegnatario non trovato."}), 404
+        elif data.get('assigned_to'):
+            target_user = User.query.filter_by(username=data['assigned_to']).first()
+            if not target_user:
+                return jsonify({"error": "Utente assegnatario non trovato."}), 404
+    else:
+        target_user = db.session.get(User, current_user_id)
+        if not target_user:
+            return jsonify({"error": "Utente non valido."}), 401
 
     serial = data.get('serial_number')
-    is_missing = data.get('serial_missing', False)
+    is_missing = bool(data.get('serial_missing', False) or not serial)
 
-    if is_missing or not serial:
+    if is_missing:
         serial = None
         stato_iniziale = "Da verificare"
     else:
@@ -422,22 +436,25 @@ def create_asset():
         # Usiamo uuid per evitare duplicati di tag anche per creazioni nello stesso secondo
         asset_tag=f"ASSET-{uuid.uuid4().hex[:8].upper()}",
         serial_number=serial,
+        serial_missing=is_missing,
         asset_type=data['asset_type'],
+        brand=data.get('brand'),
         model=data['model'],
         status=stato_iniziale,
-        assigned_to=assigned_user
+        assigned_user_id=target_user.id if target_user else None,
+        assigned_to=target_user.username if target_user else None
     )
     db.session.add(nuovo_asset)
     db.session.commit()
 
     # Notifica automatica per seriale mancante
-    if is_missing or not serial:
+    if is_missing:
         nuova_notifica = Notification(
             type="Seriale Mancante",
             message=f"Il dispositivo {nuovo_asset.name} è stato inserito senza seriale.",
             priority="alta",
             asset_id=nuovo_asset.id,
-            user_id=int(current_user_id),
+            user_id=current_user_id,
             status="aperta"
         )
         db.session.add(nuova_notifica)
@@ -445,13 +462,15 @@ def create_asset():
 
     # --- AUDIT LOG: Registriamo la creazione del dispositivo ---
     log = AuditLog(
-        actor_user_id=int(current_user_id),
+        actor_user_id=current_user_id,
         action="CREATE_ASSET",
         entity_type="Asset",
         entity_id=nuovo_asset.id,
         after_json=json.dumps({
             "name": nuovo_asset.name,
+            "brand": nuovo_asset.brand,
             "serial": nuovo_asset.serial_number,
+            "serial_missing": nuovo_asset.serial_missing,
             "assigned_to": nuovo_asset.assigned_to
         })
     )
@@ -464,30 +483,41 @@ def create_asset():
 @api_bp.route('/assets/<int:asset_id>', methods=['PUT'])
 @jwt_required()
 def update_asset(asset_id):
-    # Modifica un dispositivo. Se l'Admin inserisce un seriale, risolve automaticamente la notifica
+    # Modifica un dispositivo esistente; se l'Admin inserisce il seriale, chiude la notifica aperta
     data = request.get_json()
     asset = db.session.get(Asset, asset_id)
     if not asset:
         return jsonify({"error": "Dispositivo non trovato"}), 404
 
     role = get_jwt().get("role")
-    current_user = db.session.get(User, get_jwt_identity())
+    current_user_id = int(get_jwt_identity())
+    current_user = db.session.get(User, current_user_id)
+    if not current_user:
+        return jsonify({"error": "Utente non valido"}), 401
 
-    if role != 'admin' and asset.assigned_to != current_user.username:
+    # Il dipendente può modificare solo i dispositivi assegnati a sé stesso
+    is_owner = (asset.assigned_user_id == current_user.id) or (asset.assigned_to == current_user.username)
+    if role != 'admin' and not is_owner:
         return jsonify({"error": "Non hai i permessi"}), 403
 
+    # Aggiornamento dei campi descrittivi (solo se presenti nel payload)
     if 'name' in data:
         asset.name = data['name']
     if 'asset_type' in data:
         asset.asset_type = data['asset_type']
+    if 'brand' in data:
+        asset.brand = data['brand']
     if 'model' in data:
         asset.model = data['model']
 
+    # Gestione presenza o assenza del numero seriale
     if data.get('serial_missing') or not data.get('serial_number'):
         asset.serial_number = None
+        asset.serial_missing = True
         asset.status = "Da verificare"
     else:
         asset.serial_number = data['serial_number']
+        asset.serial_missing = False
         asset.status = data.get('status', 'In uso')
 
         # Risoluzione automatica della notifica aperta quando l'Admin inserisce il seriale
@@ -498,15 +528,17 @@ def update_asset(asset_id):
 
     db.session.commit()
 
-    # --- AUDIT LOG: Registriamo la modifica ---
+    # --- AUDIT LOG: Registriamo la modifica del dispositivo ---
     log = AuditLog(
-        actor_user_id=int(get_jwt_identity()),
+        actor_user_id=current_user_id,
         action="UPDATE_ASSET",
         entity_type="Asset",
         entity_id=asset.id,
         after_json=json.dumps({
             "name": asset.name,
+            "brand": asset.brand,
             "serial": asset.serial_number,
+            "serial_missing": asset.serial_missing,
             "status": asset.status
         })
     )
@@ -637,14 +669,18 @@ def import_assets():
             if serial and Asset.query.filter_by(serial_number=serial).first():
                 errori.append(f"Seriale duplicato saltato: {serial}")
                 continue
+            
+            target_user = User.query.filter_by(username=assigned_to).first() if assigned_to else None
 
             nuovo_asset = Asset(
                 name=name,
                 asset_tag=f"ASSET-IMP-{uuid.uuid4().hex[:8].upper()}",
                 serial_number=serial,
+                serial_missing=(serial is None),
                 asset_type=asset_type,
                 model=model,
                 status="Da verificare" if not serial else status,
+                assigned_user_id=target_user.id if target_user else None,
                 assigned_to=assigned_to
             )
             db.session.add(nuovo_asset)
