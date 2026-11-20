@@ -41,8 +41,9 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
 3. Avvia i container Docker:
    docker compose up -d --build
 
-4. Popola il database con l'utente amministratore di default:
+4. Applica le migrazioni del database e popola gli utenti iniziali:
    (Aspetta circa 15 secondi per permettere a MySQL di avviarsi)
+   docker compose exec web flask db upgrade
    docker compose exec web python seed.py
 
 5. Accedi all'applicazione:
@@ -50,6 +51,9 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
    - Username: admin
    - Password: admin
    (Nota: in un ambiente di produzione, cambiare immediatamente questa password).
+
+## Eseguire i test in locale
+docker compose exec -e RATELIMIT_ENABLED=false web pytest test_api.py -v
 
 ## 📁 Struttura del Progetto
 
