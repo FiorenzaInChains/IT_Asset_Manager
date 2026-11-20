@@ -216,6 +216,56 @@ class TestActivate:
         payload = {"username": username, "code": code, "password": "Pass!12345"}
         assert client.post(url("/auth/activate"), json=payload).status_code == 200
         assert client.post(url("/auth/activate"), json=payload).status_code == 400
+        
+class TestSecurityAndSessions:
+    def test_activate_password_debole_rifiutata(self, client, admin_token):
+        username, _, code = create_user(client, admin_token)
+        resp = client.post(url("/auth/activate"),
+                           json={"username": username, "code": code, "password": "debole"})
+        assert resp.status_code == 400
+
+    def test_reset_revoca_immediata_jwt(self, client, admin_token, employee):
+        username, emp_token = employee
+        uid_emp = user_id(client, admin_token, username)
+
+        # Prima del reset il token funziona
+        assert client.get(url("/assets"), headers=auth(emp_token)).status_code == 200
+
+        # Reset eseguito dall'admin: il token deve essere revocato all'istante
+        reset_resp = client.post(url(f"/users/{uid_emp}/reset"), headers=auth(admin_token))
+        assert reset_resp.status_code == 200
+        assert extract_code(reset_resp.get_json())
+
+        assert client.get(url("/assets"), headers=auth(emp_token)).status_code == 401
+
+    def test_refresh_token_rotation_e_logout(self, client, admin_token):
+        username, _, code = create_user(client, admin_token)
+        assert client.post(url("/auth/activate"),
+                           json={"username": username, "code": code, "password": EMPLOYEE_PASSWORD}).status_code == 200
+
+        login_resp = client.post(url("/login"), json={"username": username, "password": EMPLOYEE_PASSWORD})
+        assert login_resp.status_code == 200
+        tokens = login_resp.get_json()
+        access_1 = tokens["access_token"]
+        refresh_1 = tokens["refresh_token"]
+
+        # Rinnovo con refresh_1 -> restituisce nuova coppia e revoca refresh_1
+        ref_resp = client.post(url("/auth/refresh"), headers=auth(refresh_1))
+        assert ref_resp.status_code == 200
+        new_tokens = ref_resp.get_json()
+        access_2 = new_tokens["access_token"]
+        refresh_2 = new_tokens["refresh_token"]
+
+        # Il vecchio refresh_1 non è più riutilizzabile
+        assert client.post(url("/auth/refresh"), headers=auth(refresh_1)).status_code == 401
+        # Il nuovo access_2 funziona
+        assert client.get(url("/assets"), headers=auth(access_2)).status_code == 200
+
+        # Logout: revoca sia access_2 sia refresh_2 (e access_1)
+        assert client.post(url("/auth/logout"), headers=auth(access_2)).status_code == 200
+        assert client.get(url("/assets"), headers=auth(access_2)).status_code == 401
+        assert client.get(url("/assets"), headers=auth(access_1)).status_code == 401
+        assert client.post(url("/auth/refresh"), headers=auth(refresh_2)).status_code == 401
 
 
 

@@ -1,6 +1,11 @@
 # backend/models.py
-from datetime import datetime
+from datetime import datetime, timezone
 from database import db
+
+# Helper UTC compatibile con Python 3.13 e colonne DATETIME di MySQL
+def utcnow_naive():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -16,12 +21,35 @@ class User(db.Model):
     
     # Stato dell'account (es. False finché il dipendente non lo attiva)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow_naive)
 
-    password_changed_at = db.Column(db.DateTime, default=datetime.utcnow) # Quando l'utente ha cambiato la password l'ultima volta
+    # Data ultimo cambio password (mantenuta per storico/audit)
+    password_changed_at = db.Column(db.DateTime, default=utcnow_naive)
+
+    # Contatore incrementale per revocare istantaneamente tutti i JWT emessi in precedenza
+    token_version = db.Column(db.Integer, default=0, server_default='0', nullable=False)
 
     def __repr__(self):
         return f'<User {self.username} - {self.role}>'
+
+
+class RefreshToken(db.Model):
+    __tablename__ = 'refresh_tokens'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    user = db.relationship('User', backref=db.backref('refresh_tokens', lazy=True))
+
+    # Identificativo univoco del token JWT (jti) e hash SHA-256 del token stesso
+    jti = db.Column(db.String(64), unique=True, nullable=False, index=True)
+    token_hash = db.Column(db.String(256), nullable=False, index=True)
+
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime, nullable=True)  # Valorizzato al logout, rotazione o reset
+    created_at = db.Column(db.DateTime, default=utcnow_naive)
+
+    def __repr__(self):
+        return f'<RefreshToken {self.id} - User {self.user_id}>'
 
 
 class Asset(db.Model):
@@ -33,10 +61,10 @@ class Asset(db.Model):
     # Tag univoco interno usato per identificare il bene (es. ASSET-001)
     asset_tag = db.Column(db.String(50), unique=True, nullable=False, index=True) 
     
-    # nullable=True è FONDAMENTALE: il PDF specifica che il seriale può mancare
+    # nullable=True: il seriale può mancare in fase di censimento
     serial_number = db.Column(db.String(100), unique=True, nullable=True)
     
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=utcnow_naive, onupdate=utcnow_naive)
     warranty_until = db.Column(db.DateTime, nullable=True) 
     
     asset_type = db.Column(db.String(50), nullable=False) 
@@ -45,16 +73,14 @@ class Asset(db.Model):
     
     # Username della persona a cui è assegnato
     assigned_to = db.Column(db.String(110), nullable=True) 
-    up_created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    up_created_at = db.Column(db.DateTime, default=utcnow_naive)
 
-    # Metodo per convertire l'oggetto in dizionario JSON (usato dalle API)
     def to_dict(self):
         return {
             "id": self.id,
             "name": self.name,
             "asset_type": self.asset_type,
             "model": self.model,
-            # Se il seriale è NULL nel DB, restituiamo "Da verificare"
             "serial_number": self.serial_number if self.serial_number else "Da verificare",
             "status": self.status,
             "assigned_to": self.assigned_to
@@ -72,32 +98,27 @@ class Notification(db.Model):
     message = db.Column(db.String(255), nullable=False) 
     priority = db.Column(db.String(20), nullable=False, default="normale") 
     
-    # Collegamento all'Asset
     asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False)
     asset = db.relationship('Asset', backref=db.backref('notifications'))
     
-    # Collegamento all'Utente che ha creato la notifica
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     user = db.relationship('User', foreign_keys=[user_id], backref=db.backref('notifications_created'))
     
     status = db.Column(db.String(20), nullable=False, default='aperta', index=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow_naive)
     resolved_at = db.Column(db.DateTime, nullable=True)
     
-    # Collegamento all'Utente che ha risolto la notifica (nullable=True perché all'inizio non c'è)
     resolver_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     resolved_by = db.relationship('User', foreign_keys=[resolver_by_id])
 
     def __repr__(self):
         return f'<Notification {self.type} - Asset {self.asset_id} - {self.status}>'
 
-    # Metodo per segnare la notifica come risolta
     def mark_as_resolved(self, user):
         self.status = 'risolta'
-        self.resolved_at = datetime.utcnow()
+        self.resolved_at = utcnow_naive()
         self.resolver_by_id = user.id
 
-    # Metodo per l'API
     def to_dict(self):
         return {
             'id': self.id,
@@ -113,52 +134,31 @@ class Notification(db.Model):
             'resolved_by': self.resolved_by.username if self.resolved_by else None,
         }
 
-#Tabella per i codici di attivazione
+
 class ActivationToken(db.Model):
     __tablename__ = 'activation_tokens'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False) #ForeignKey, guarda nella tabella users, colonna id
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     user = db.relationship('User', backref=db.backref('activation_tokens', lazy=True))
     token_hash = db.Column(db.String(256), nullable=False, index=True)
-    # Data e ora fino a quando il codice è valido, es. tra 15 minuti
-    # Dopo questa data non funziona più, anche se è giusto
     expires_at = db.Column(db.DateTime, nullable=False)
-
-    
-    # Data e ora in cui il codice è stato usato
-    # Se è NULL / None = ancora non usato, quindi ancora valido
-    # Se c'è una data = già usato, non si può riusare
     used_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=utcnow_naive)
 
-    
-    # Data e ora in cui hai creato il codice, si mette da sola
-    # Ti serve per capire se è vecchio
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-
-    # --- COME SI MOSTRA NEL TERMINALE ---
     def __repr__(self):
         return f'<ActivationToken {self.id} - User {self.user_id}>'
 
-    # Ti dice True / False, così non devi controllare a mano ogni volta
     def is_valid(self):
-        # Se è già stato usato, non è valido
         if self.used_at is not None:
             return False
-        # Se è scaduto, non è valido
-        # datetime.utcnow() = ora esatta di adesso
-        if datetime.utcnow() > self.expires_at:
+        if utcnow_naive() > self.expires_at:
             return False
-        # Se non è usato e non è scaduto, è valido
         return True
 
-    # Quando l'utente usa il codice giusto, chiami questa e lui si segna da solo
     def mark_as_used(self):
-        # Salva quando è stato usato (ora)
-        self.used_at = datetime.utcnow()
+        self.used_at = utcnow_naive()
 
-    
-    # Se lo mandassimo al browser, chiunque potrebbe rubarlo
     def to_dict(self):
         return {
             'id': self.id,
@@ -171,20 +171,21 @@ class ActivationToken(db.Model):
             'is_used': self.used_at is not None,
         }
 
+
 class AuditLog(db.Model):
     __tablename__ = 'audit_logs'
     
     id = db.Column(db.Integer, primary_key=True)
     actor_user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     actor = db.relationship('User', foreign_keys=[actor_user_id])
-    action = db.Column(db.String(50), nullable=False) #cosa è stato fatto es. Asset User
-    entity_type = db.Column(db.String(50), nullable=False) #l'entità su cui è stata fatta l'azione
-    entity_id = db.Column(db.Integer, nullable=True) #id del record che è stato modificato
+    action = db.Column(db.String(50), nullable=False)
+    entity_type = db.Column(db.String(50), nullable=False)
+    entity_id = db.Column(db.Integer, nullable=True)
 
-    before_json = db.Column(db.Text, nullable=True)  # JSON prima della modifica 
-    after_json = db.Column(db.Text, nullable=True)  # JSON dopo la modifica
+    before_json = db.Column(db.Text, nullable=True)
+    after_json = db.Column(db.Text, nullable=True)
 
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow) #dopo la modifica, quando è stata fatta
+    timestamp = db.Column(db.DateTime, default=utcnow_naive)
 
     def __repr__(self):
         return f'<AuditLog {self.action} by {self.actor_user_id}>'

@@ -1,9 +1,11 @@
 # backend/app.py
+
 import os
+from datetime import timedelta
 from flask import Flask, render_template, redirect, url_for
-from flask_migrate import Migrate # <-- NUOVO IMPORT
+from flask_migrate import Migrate
 from database import db
-from models import User, Asset
+from models import User, Asset, RefreshToken
 from routes import api_bp
 from security import jwt
 from extensions import limiter
@@ -37,6 +39,10 @@ def create_app():
             "Impostala nel file .env o nell'ambiente."
         )
     app.config['JWT_SECRET_KEY'] = jwt_secret
+    
+    # Scadenze token JWT: access token breve (15 min) e refresh token revocabile (7 giorni)
+    app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(minutes=15)
+    app.config['JWT_REFRESH_TOKEN_EXPIRES'] = timedelta(days=7)
     
     # Limite massimo di 5 MB per l'upload di file (protezione da DoS)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
