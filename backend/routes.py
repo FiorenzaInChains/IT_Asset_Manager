@@ -1020,7 +1020,9 @@ def get_notifications():
     if status_filter:
         query = query.filter(Notification.status == status_filter)
 
-    notifiche = query.order_by(Notification.created_at.desc()).all()
+    # Ordiniamo per data decrescente e poi per ID decrescente come spareggio
+    # nel caso due notifiche vengano create nello stesso secondo
+    notifiche = query.order_by(Notification.created_at.desc(), Notification.id.desc()).all()
     return jsonify([n.to_dict() for n in notifiche]), 200
 
 
@@ -1122,7 +1124,8 @@ def get_audit_logs():
     if 'page' in request.args or 'per_page' in request.args:
         page = max(1, request.args.get('page', default=1, type=int))
         per_page = min(100, max(1, request.args.get('per_page', default=25, type=int)))
-        pagination = query.order_by(AuditLog.timestamp.desc()).paginate(
+        # Ordine per timestamp e ID decrescenti per garantire l'ordine esatto anche nello stesso secondo
+        pagination = query.order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).paginate(
             page=page, per_page=per_page, error_out=False
         )
         return jsonify({
@@ -1133,6 +1136,8 @@ def get_audit_logs():
             "pages": pagination.pages
         }), 200
 
+    # Ordine per timestamp e ID decrescenti per mostrare sempre l'operazione più recente per prima
+    logs = query.order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).limit(100).all()
     logs = query.order_by(AuditLog.timestamp.desc()).limit(100).all()
     return jsonify([_serialize_log(l) for l in logs]), 200
 

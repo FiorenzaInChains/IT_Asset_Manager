@@ -44,7 +44,7 @@ jobs:
         MYSQL_PASSWORD: root
         MYSQL_HOST: 127.0.0.1
         MYSQL_DATABASE: it_asset_manager
-        JWT_SECRET_KEY: test-jwt-secret-key
+        JWT_SECRET_KEY: test-jwt-secret-key-minimo-32-bytes-ci
       run: |
         cd backend
         flask db upgrade
@@ -56,7 +56,7 @@ jobs:
         MYSQL_PASSWORD: root
         MYSQL_HOST: 127.0.0.1
         MYSQL_DATABASE: it_asset_manager
-        JWT_SECRET_KEY: test-jwt-secret-key
+        JWT_SECRET_KEY: test-jwt-secret-key-minimo-32-bytes-ci
         RATELIMIT_ENABLED: "false"
       run: |
         cd backend
