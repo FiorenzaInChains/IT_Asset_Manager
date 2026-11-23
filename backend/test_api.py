@@ -485,6 +485,90 @@ class TestAssets:
         assert resp.status_code == 200
         after = next(n for n in notifs() if n["id"] == before["id"])
         assert after != before  # la notifica e' stata chiusa/aggiornata
+        
+    def test_get_asset_dettaglio_e_permessi(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+        asset_mio = new_asset(assigned_to=emp_user)
+        asset_admin = new_asset(assigned_to="admin")
+        id_mio = client.post(url("/assets"), json=asset_mio, headers=auth(admin_token)).get_json()["id"]
+        id_admin = client.post(url("/assets"), json=asset_admin, headers=auth(admin_token)).get_json()["id"]
+
+        assert client.get(url(f"/assets/{id_mio}"), headers=auth(emp_token)).status_code == 200
+        assert client.get(url(f"/assets/{id_admin}"), headers=auth(emp_token)).status_code == 403
+        assert client.get(url(f"/assets/{id_admin}"), headers=auth(admin_token)).status_code == 200
+        assert client.get(url("/assets/999999"), headers=auth(admin_token)).status_code == 404
+
+    def test_update_seriale_duplicato_409(self, client, admin_token):
+        a1 = new_asset()
+        a2 = new_asset()
+        client.post(url("/assets"), json=a1, headers=auth(admin_token))
+        id_a2 = client.post(url("/assets"), json=a2, headers=auth(admin_token)).get_json()["id"]
+
+        resp = client.put(
+            url(f"/assets/{id_a2}"),
+            json={**a2, "serial_number": a1["serial_number"]},
+            headers=auth(admin_token)
+        )
+        assert resp.status_code == 409
+
+    def test_riassegnazione_admin_e_divieto_dipendente(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+        asset = new_asset(assigned_to=emp_user)
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        # Il dipendente non può riassegnare un bene a un altro utente
+        resp_emp = client.put(
+            url(f"/assets/{asset_id}"),
+            json={**asset, "assigned_to": "admin"},
+            headers=auth(emp_token)
+        )
+        assert resp_emp.status_code == 403
+
+        # L'admin può riassegnare il bene e genera un record REASSIGN_ASSET con before/after
+        resp_adm = client.put(
+            url(f"/assets/{asset_id}"),
+            json={**asset, "assigned_to": "admin"},
+            headers=auth(admin_token)
+        )
+        assert resp_adm.status_code == 200
+        assert find_asset(client, admin_token, asset["serial_number"])["assigned_to"] == "admin"
+
+        logs = client.get(url("/audit-logs?action=REASSIGN_ASSET"), headers=auth(admin_token)).get_json()
+        assert any(l["entity_id"] == asset_id and l["before"] and l["details"] for l in logs)
+
+    def test_delete_asset_admin_e_divieto_dipendente(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+        # Crea un asset senza seriale (quindi anche con notifica associata) per verificare la pulizia FK
+        asset = new_asset(serial_number=None, serial_missing=True, assigned_to=emp_user, name=f"Del-{uid()}")
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        # Il dipendente non può eliminare
+        assert client.delete(url(f"/assets/{asset_id}"), headers=auth(emp_token)).status_code == 403
+        # L'admin elimina senza errori di Foreign Key
+        assert client.delete(url(f"/assets/{asset_id}"), headers=auth(admin_token)).status_code == 200
+        assert client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).status_code == 404
+        assert client.delete(url(f"/assets/{asset_id}"), headers=auth(admin_token)).status_code == 404
+
+    def test_filtri_e_paginazione_assets(self, client, admin_token):
+        unique_model = f"Model-{uid()}"
+        for i in range(3):
+            client.post(
+                url("/assets"),
+                json=new_asset(name=f"Searchable-{i}", model=unique_model, status="In magazzino"),
+                headers=auth(admin_token)
+            )
+
+        # Filtro testuale + paginazione
+        resp = client.get(
+            url(f"/assets?q={unique_model}&status=In+magazzino&page=1&per_page=2"),
+            headers=auth(admin_token)
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["total"] == 3
+        assert len(data["items"]) == 2
+        assert data["pages"] == 2
+        assert data["page"] == 1
 
 
 

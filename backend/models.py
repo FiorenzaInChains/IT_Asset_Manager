@@ -131,8 +131,8 @@ class Asset(db.Model):
             "asset_type": self.asset_type,
             "brand": self.brand,
             "model": self.model,
-            # Se il seriale è NULL nel DB, restituiamo "Da verificare"
-            "serial_number": self.serial_number if self.serial_number else "Da verificare",
+            # Restituiamo None quando manca il seriale (lo stato resta "Da verificare" e serial_missing=True)
+            "serial_number": self.serial_number,
             "serial_missing": self.serial_missing,
             "status": self.status,
             "assigned_user_id": self.assigned_user_id,

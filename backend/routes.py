@@ -9,7 +9,7 @@ import secrets
 import uuid       # Per generare asset_tag univoci
 
 import pandas as pd
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_jwt_extended import (
     create_access_token,
@@ -52,10 +52,9 @@ api_bp = Blueprint('api', __name__)
 
 @api_bp.before_request
 def enforce_password_change():
-    
     # Middleware eseguito prima di ogni rotta del Blueprint API:
-    # se l'utente autenticato ha must_change_password=True, blocca l'uso dell'app finché non completa il cambio password su /auth/change-password.
-    
+    # se l'utente autenticato ha must_change_password=True, blocca l'uso dell'app
+    # finché non completa il cambio password su /auth/change-password.
     exempt_endpoints = {
         'api.login',
         'api.activate_account',
@@ -84,9 +83,8 @@ def enforce_password_change():
 
 
 def _issue_tokens_for_user(user):
-    
-    # Funzione helper interna: genera la coppia access_token + refresh_token includendo ruolo e token_version, e salva il refresh token nel DB (solo hash e jti).
-    
+    # Funzione helper interna: genera la coppia access_token + refresh_token includendo ruolo e token_version,
+    # e salva il refresh token nel DB (solo hash e jti).
     claims = {"role": user.role, "tv": user.token_version}
     access_token = create_access_token(identity=str(user.id), additional_claims=claims)
     refresh_token = create_refresh_token(identity=str(user.id), additional_claims=claims)
@@ -109,11 +107,9 @@ def _issue_tokens_for_user(user):
 @api_bp.route('/login', methods=['POST'])
 @limiter.limit("5 per minute")
 def login():
-    
     # Endpoint per il login.
-    # Riceve username e password, verifica l'hash con Argon2id e genera una coppia access_token (breve scadenza) + refresh_token (revocabile).
+    # Riceve username e password, verifica l'hash con Argon2id e genera una coppia access_token + refresh_token.
     # Segnala inoltre se l'utente deve cambiare la password al primo accesso.
-
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('password'):
@@ -152,8 +148,32 @@ def login():
 @api_bp.route('/users', methods=['GET'])
 @admin_required
 def get_users():
-    # Restituisce la lista utenti (solo Admin, senza password) con conteggio reale dei dispositivi
-    users = User.query.order_by(User.id).all()
+    # Restituisce la lista utenti (solo Admin, senza password) con filtri e paginazione opzionali
+    query = User.query
+
+    # Filtro testuale su username, nome completo o email
+    q = request.args.get('q', '').strip()
+    if q:
+        like_q = f"%{q}%"
+        query = query.filter(
+            or_(
+                User.username.ilike(like_q),
+                User.full_name.ilike(like_q),
+                User.email.ilike(like_q),
+            )
+        )
+
+    # Filtro opzionale per ruolo ('admin' o 'dipendente')
+    role_filter = request.args.get('role', '').strip()
+    if role_filter:
+        query = query.filter(User.role == role_filter)
+
+    # Filtro opzionale per stato account attivo/disattivato
+    active_filter = request.args.get('is_active', '').strip().lower()
+    if active_filter in ('true', '1'):
+        query = query.filter(User.is_active.is_(True))
+    elif active_filter in ('false', '0'):
+        query = query.filter(User.is_active.is_(False))
 
     # Query aggregata per contare i dispositivi assegnati a ciascun utente senza query N+1
     counts_by_user_id = dict(
@@ -163,9 +183,8 @@ def get_users():
         .all()
     )
 
-    result = []
-    for u in users:
-        result.append({
+    def _serialize_user(u):
+        return {
             "id": u.id,
             "username": u.username,
             "full_name": u.full_name,
@@ -174,16 +193,30 @@ def get_users():
             "is_active": u.is_active,
             "must_change_password": u.must_change_password,
             "devices_count": counts_by_user_id.get(u.id, 0)
-        })
-    return jsonify(result), 200
+        }
+
+    # Se viene passata la paginazione (?page=1&per_page=20), restituisce oggetto paginato
+    if 'page' in request.args or 'per_page' in request.args:
+        page = max(1, request.args.get('page', default=1, type=int))
+        per_page = min(100, max(1, request.args.get('per_page', default=20, type=int)))
+        pagination = query.order_by(User.id).paginate(page=page, per_page=per_page, error_out=False)
+        return jsonify({
+            "items": [_serialize_user(u) for u in pagination.items],
+            "page": pagination.page,
+            "per_page": pagination.per_page,
+            "total": pagination.total,
+            "pages": pagination.pages
+        }), 200
+
+    users = query.order_by(User.id).all()
+    return jsonify([_serialize_user(u) for u in users]), 200
 
 
 @api_bp.route('/users', methods=['POST'])
 @admin_required
 def create_user():
-    
-    # Crea un nuovo utente (inizialmente disattivato e senza password). Valida il ruolo consentito ('admin' o 'dipendente') e genera un codice monouso.
-    
+    # Crea un nuovo utente (inizialmente disattivato e senza password).
+    # Valida il ruolo consentito ('admin' o 'dipendente') e genera un codice monouso.
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('email') or not data.get('full_name'):
@@ -260,10 +293,9 @@ def get_user_assets(user_id):
 @api_bp.route('/users/<int:user_id>', methods=['DELETE'])
 @admin_required
 def deactivate_user(user_id):
-    
-    # Gestisce la rimozione di un utente tramite disattivazione logica (mai delete fisica) preservando lo storico. 
-    # Se l'utente ha beni assegnati, richiede riassegnazione controllata ('reassign_to' o 'reassign_to_user_id') oppure sgancio in magazzino ('unassign_assets': true).
-    
+    # Gestisce la rimozione di un utente tramite disattivazione logica (mai delete fisica) preservando lo storico.
+    # Se l'utente ha beni assegnati, richiede riassegnazione controllata ('reassign_to' o 'reassign_to_user_id')
+    # oppure sgancio in magazzino ('unassign_assets': true).
     current_admin_id = int(get_jwt_identity())
     user = db.session.get(User, user_id)
     if not user:
@@ -436,7 +468,6 @@ def reset_user_password(user_id):
 @api_bp.route('/auth/activate', methods=['POST'])
 @limiter.limit("10 per minute")
 def activate_account():
-    
     # Attiva l'account usando il codice temporaneo monouso e imposta la password personale.
     # Verifica la robustezza della password lato server prima di salvare l'hash Argon2id.
     data = request.get_json()
@@ -493,10 +524,8 @@ def activate_account():
 @jwt_required(refresh=True)
 @limiter.limit("20 per minute")
 def refresh_token_route():
-    
     # Rinnova l'access_token usando un refresh_token valido.
     # Applica la refresh token rotation: il vecchio refresh token viene revocato subito e ne viene emesso uno nuovo.
-    
     current_user_id = int(get_jwt_identity())
     jwt_data = get_jwt()
 
@@ -531,10 +560,9 @@ def refresh_token_route():
 @api_bp.route('/auth/logout', methods=['POST'])
 @jwt_required(verify_type=False)
 def logout_route():
-    
-    # Effettua il logout lato server: accetta sia access token che refresh token, revoca tutti i refresh token attivi dell'utente e incrementa token_version
+    # Effettua il logout lato server: accetta sia access token che refresh token,
+    # revoca tutti i refresh token attivi dell'utente e incrementa token_version
     # invalidando all'istante la sessione corrente.
-    
     current_user_id = int(get_jwt_identity())
     user = db.session.get(User, current_user_id)
     if not user:
@@ -561,10 +589,9 @@ def logout_route():
 @jwt_required()
 @limiter.limit("10 per minute")
 def change_password_route():
-    
-    # Permette all'utente autenticato di cambiare la propria password (obbligatorio al primo accesso per l'admin iniziale con must_change_password=True).
+    # Permette all'utente autenticato di cambiare la propria password
+    # (obbligatorio al primo accesso per l'admin iniziale con must_change_password=True).
     # Revoca tutti i vecchi token ed emette una nuova coppia valida.
-    
     data = request.get_json() or {}
     current_password = data.get('current_password') or data.get('old_password')
     new_password = data.get('new_password')
@@ -630,23 +657,109 @@ def change_password_route():
 @api_bp.route('/assets', methods=['GET'])
 @jwt_required()
 def get_assets():
-    # Restituisce i dispositivi in base al ruolo dell'utente
+    # Restituisce i dispositivi visibili all'utente loggato (tutti per Admin, solo propri per Dipendente).
+    # Supporta ricerca testuale (q), filtri per categoria/modello/seriale/stato/assegnatario
+    # e paginazione opzionale (?page=1&per_page=20).
     current_user_id = int(get_jwt_identity())
     role = get_jwt().get("role")
 
     if role == "admin":
-        query = Asset.query  # L'admin vede tutto
+        query = Asset.query.outerjoin(User, Asset.assigned_user_id == User.id)
     else:
         user = db.session.get(User, current_user_id)
         if not user:
             return jsonify({"msg": "Utente non valido"}), 401
         # Il dipendente vede solo i dispositivi assegnati al suo ID o username
-        query = Asset.query.filter(
+        query = Asset.query.outerjoin(User, Asset.assigned_user_id == User.id).filter(
             (Asset.assigned_user_id == user.id) | (Asset.assigned_to == user.username)
         )
 
+    # Ricerca testuale libera su nome, categoria, produttore, modello, seriale, tag e assegnatario
+    q = request.args.get('q', '').strip()
+    if q:
+        like_q = f"%{q}%"
+        query = query.filter(
+            or_(
+                Asset.name.ilike(like_q),
+                Asset.asset_type.ilike(like_q),
+                Asset.brand.ilike(like_q),
+                Asset.model.ilike(like_q),
+                Asset.serial_number.ilike(like_q),
+                Asset.asset_tag.ilike(like_q),
+                Asset.assigned_to.ilike(like_q),
+                User.full_name.ilike(like_q),
+            )
+        )
+
+    # Filtri specifici per singolo campo
+    asset_type = (request.args.get('asset_type') or request.args.get('category') or '').strip()
+    if asset_type:
+        query = query.filter(func.lower(Asset.asset_type) == asset_type.lower())
+
+    model_filter = request.args.get('model', '').strip()
+    if model_filter:
+        query = query.filter(Asset.model.ilike(f"%{model_filter}%"))
+
+    serial_filter = (request.args.get('serial_number') or request.args.get('serial') or '').strip()
+    if serial_filter:
+        query = query.filter(Asset.serial_number.ilike(f"%{serial_filter}%"))
+
+    status_filter = request.args.get('status', '').strip()
+    if status_filter:
+        query = query.filter(func.lower(Asset.status) == status_filter.lower())
+
+    serial_missing_filter = request.args.get('serial_missing', '').strip().lower()
+    if serial_missing_filter in ('true', '1'):
+        query = query.filter(Asset.serial_missing.is_(True))
+    elif serial_missing_filter in ('false', '0'):
+        query = query.filter(Asset.serial_missing.is_(False))
+
+    # I filtri per assegnatario sono applicabili solo lato Admin
+    if role == "admin":
+        assigned_to = request.args.get('assigned_to', '').strip()
+        if assigned_to:
+            query = query.filter(Asset.assigned_to.ilike(f"%{assigned_to}%"))
+
+        assigned_user_id = request.args.get('assigned_user_id', type=int)
+        if assigned_user_id:
+            query = query.filter(Asset.assigned_user_id == assigned_user_id)
+
+    # Paginazione attiva quando richiesta esplicitamente con page o per_page
+    if 'page' in request.args or 'per_page' in request.args:
+        page = max(1, request.args.get('page', default=1, type=int))
+        per_page = min(100, max(1, request.args.get('per_page', default=20, type=int)))
+        pagination = query.order_by(Asset.id).paginate(page=page, per_page=per_page, error_out=False)
+        return jsonify({
+            "items": [a.to_dict() for a in pagination.items],
+            "page": pagination.page,
+            "per_page": pagination.per_page,
+            "total": pagination.total,
+            "pages": pagination.pages
+        }), 200
+
     assets = query.order_by(Asset.id).all()
     return jsonify([a.to_dict() for a in assets]), 200
+
+
+@api_bp.route('/assets/<int:asset_id>', methods=['GET'])
+@jwt_required()
+def get_asset_detail(asset_id):
+    # Restituisce il dettaglio di un singolo dispositivo (admin tutto, dipendente solo se assegnatario)
+    asset = db.session.get(Asset, asset_id)
+    if not asset:
+        return jsonify({"error": "Dispositivo non trovato"}), 404
+
+    role = get_jwt().get("role")
+    current_user_id = int(get_jwt_identity())
+    current_user = db.session.get(User, current_user_id)
+    if not current_user:
+        return jsonify({"error": "Utente non valido"}), 401
+
+    is_owner = (asset.assigned_user_id == current_user.id) or (asset.assigned_to == current_user.username)
+    if role != 'admin' and not is_owner:
+        return jsonify({"error": "Non hai i permessi"}), 403
+
+    return jsonify(asset.to_dict()), 200
 
 
 @api_bp.route('/assets', methods=['POST'])
@@ -677,6 +790,8 @@ def create_asset():
             return jsonify({"error": "Utente non valido."}), 401
 
     serial = data.get('serial_number')
+    if isinstance(serial, str):
+        serial = serial.strip() or None
     is_missing = bool(data.get('serial_missing', False) or not serial)
 
     if is_missing:
@@ -722,13 +837,7 @@ def create_asset():
         action="CREATE_ASSET",
         entity_type="Asset",
         entity_id=nuovo_asset.id,
-        after_json=json.dumps({
-            "name": nuovo_asset.name,
-            "brand": nuovo_asset.brand,
-            "serial": nuovo_asset.serial_number,
-            "serial_missing": nuovo_asset.serial_missing,
-            "assigned_to": nuovo_asset.assigned_to
-        })
+        after_json=json.dumps(nuovo_asset.to_dict())
     )
     db.session.add(log)
     db.session.commit()
@@ -739,8 +848,10 @@ def create_asset():
 @api_bp.route('/assets/<int:asset_id>', methods=['PUT'])
 @jwt_required()
 def update_asset(asset_id):
-    # Modifica un dispositivo esistente; se l'Admin inserisce il seriale, chiude la notifica aperta
-    data = request.get_json()
+    # Modifica un dispositivo esistente con controllo duplicati seriale (409),
+    # riassegnazione riservata all'Admin, apertura notifica se il seriale viene rimosso
+    # o risoluzione automatica se inserito dall'Admin, e audit log completo (before/after).
+    data = request.get_json() or {}
     asset = db.session.get(Asset, asset_id)
     if not asset:
         return jsonify({"error": "Dispositivo non trovato"}), 404
@@ -756,6 +867,43 @@ def update_asset(asset_id):
     if role != 'admin' and not is_owner:
         return jsonify({"error": "Non hai i permessi"}), 403
 
+    # Snapshot dello stato precedente per l'Audit Log
+    before_snapshot = asset.to_dict()
+    reassigned = False
+
+    # Gestione riassegnazione: consentita solo all'Admin
+    if 'assigned_user_id' in data or 'assigned_to' in data:
+        req_user_id = data.get('assigned_user_id')
+        req_username = data.get('assigned_to')
+
+        if role != 'admin':
+            # Blocchiamo qualsiasi tentativo del dipendente di riassegnare a terzi o sganciare il bene
+            changing_id = ('assigned_user_id' in data and req_user_id != current_user.id)
+            changing_username = ('assigned_to' in data and req_username != current_user.username)
+            if changing_id or changing_username:
+                return jsonify({"error": "Non hai i permessi per riassegnare il dispositivo."}), 403
+        else:
+            if not req_user_id and not req_username:
+                # Spostamento in magazzino (nessun assegnatario)
+                if asset.assigned_user_id is not None or asset.assigned_to is not None:
+                    reassigned = True
+                asset.assigned_user_id = None
+                asset.assigned_to = None
+            else:
+                target_user = (
+                    db.session.get(User, int(req_user_id))
+                    if req_user_id
+                    else User.query.filter_by(username=req_username).first()
+                )
+                if not target_user:
+                    return jsonify({"error": "Utente assegnatario non trovato."}), 404
+                if not target_user.is_active:
+                    return jsonify({"error": "Impossibile assegnare un dispositivo a un utente disattivato."}), 400
+                if asset.assigned_user_id != target_user.id:
+                    reassigned = True
+                asset.assigned_user_id = target_user.id
+                asset.assigned_to = target_user.username
+
     # Aggiornamento dei campi descrittivi (solo se presenti nel payload)
     if 'name' in data:
         asset.name = data['name']
@@ -766,13 +914,41 @@ def update_asset(asset_id):
     if 'model' in data:
         asset.model = data['model']
 
-    # Gestione presenza o assenza del numero seriale
-    if data.get('serial_missing') or not data.get('serial_number'):
+    # Gestione presenza, assenza e unicità del numero seriale
+    raw_serial = data.get('serial_number')
+    if isinstance(raw_serial, str):
+        raw_serial = raw_serial.strip() or None
+
+    if data.get('serial_missing') or not raw_serial:
         asset.serial_number = None
         asset.serial_missing = True
         asset.status = "Da verificare"
+
+        # Se non esiste già una notifica aperta per questo dispositivo, la creiamo
+        existing_notif = Notification.query.filter_by(
+            asset_id=asset.id,
+            type="Seriale Mancante",
+            status="aperta"
+        ).first()
+        if not existing_notif:
+            db.session.add(Notification(
+                type="Seriale Mancante",
+                message=f"Il dispositivo {asset.name} è senza seriale.",
+                priority="alta",
+                asset_id=asset.id,
+                user_id=current_user_id,
+                status="aperta"
+            ))
     else:
-        asset.serial_number = data['serial_number']
+        # Controllo duplicati escludendo il dispositivo stesso
+        duplicate = Asset.query.filter(
+            Asset.serial_number == raw_serial,
+            Asset.id != asset.id
+        ).first()
+        if duplicate:
+            return jsonify({"error": "Seriale già esistente."}), 409
+
+        asset.serial_number = raw_serial
         asset.serial_missing = False
         asset.status = data.get('status', 'In uso')
 
@@ -783,25 +959,52 @@ def update_asset(asset_id):
                 notifica.mark_as_resolved(current_user)
 
     db.session.commit()
+    after_snapshot = asset.to_dict()
 
-    # --- AUDIT LOG: Registriamo la modifica del dispositivo ---
-    log = AuditLog(
+    # --- AUDIT LOG: Registriamo modifica e/o riassegnazione con stato prima e dopo ---
+    action_name = "REASSIGN_ASSET" if reassigned else "UPDATE_ASSET"
+    db.session.add(AuditLog(
         actor_user_id=current_user_id,
-        action="UPDATE_ASSET",
+        action=action_name,
         entity_type="Asset",
         entity_id=asset.id,
-        after_json=json.dumps({
-            "name": asset.name,
-            "brand": asset.brand,
-            "serial": asset.serial_number,
-            "serial_missing": asset.serial_missing,
-            "status": asset.status
-        })
-    )
-    db.session.add(log)
+        before_json=json.dumps(before_snapshot),
+        after_json=json.dumps(after_snapshot)
+    ))
     db.session.commit()
 
     return jsonify({"message": "Dispositivo aggiornato!"}), 200
+
+
+@api_bp.route('/assets/<int:asset_id>', methods=['DELETE'])
+@admin_required
+def delete_asset(asset_id):
+    # Elimina definitivamente un dispositivo (solo Admin).
+    # Pulisce eventuali notifiche collegate per rispettare i vincoli di Foreign Key
+    # e conserva lo snapshot completo nell'AuditLog prima della cancellazione.
+    asset = db.session.get(Asset, asset_id)
+    if not asset:
+        return jsonify({"error": "Dispositivo non trovato"}), 404
+
+    current_user_id = int(get_jwt_identity())
+    before_snapshot = asset.to_dict()
+
+    # Rimuoviamo eventuali notifiche legate all'asset prima di eliminarlo
+    Notification.query.filter_by(asset_id=asset.id).delete()
+    db.session.delete(asset)
+
+    # --- AUDIT LOG: Registriamo l'eliminazione preservando lo snapshot del bene ---
+    db.session.add(AuditLog(
+        actor_user_id=current_user_id,
+        action="DELETE_ASSET",
+        entity_type="Asset",
+        entity_id=asset_id,
+        before_json=json.dumps(before_snapshot),
+        after_json=None
+    ))
+    db.session.commit()
+
+    return jsonify({"message": "Dispositivo eliminato con successo."}), 200
 
 
 # =====================================================================
@@ -811,31 +1014,74 @@ def update_asset(asset_id):
 @api_bp.route('/notifications', methods=['GET'])
 @admin_required
 def get_notifications():
-    # Restituisce tutte le notifiche, ordinate dalla più recente
-    notifiche = Notification.query.order_by(Notification.created_at.desc()).all()
+    # Restituisce le notifiche dalla più recente (con filtro opzionale per stato)
+    query = Notification.query
+    status_filter = request.args.get('status', '').strip()
+    if status_filter:
+        query = query.filter(Notification.status == status_filter)
+
+    # Ordiniamo per data decrescente e poi per ID decrescente come spareggio
+    # nel caso due notifiche vengano create nello stesso secondo
+    notifiche = query.order_by(Notification.created_at.desc(), Notification.id.desc()).all()
     return jsonify([n.to_dict() for n in notifiche]), 200
 
 
 @api_bp.route('/notifications/<int:notif_id>/resolve', methods=['PUT'])
 @admin_required
 def resolve_notification(notif_id):
-    # Segna una notifica come risolta manualmente dall'Admin
+    # Segna una notifica come risolta dall'Admin.
+    # Supporta sia chiamate senza body, sia payload opzionali dal frontend con
+    # { "action": "approvata"|"rifiutata", "serial_number": "..." } per completare direttamente il seriale mancante sull'asset associato.
     notifica = db.session.get(Notification, notif_id)
     if not notifica:
         return jsonify({"error": "Notifica non trovata"}), 404
 
-    current_user = db.session.get(User, int(get_jwt_identity()))
+    current_user_id = int(get_jwt_identity())
+    current_user = db.session.get(User, current_user_id)
+    data = request.get_json(silent=True) or {}
+
+    action = data.get('action')
+    serial_number = data.get('serial_number')
+    if isinstance(serial_number, str):
+        serial_number = serial_number.strip() or None
+
+    # Se l'Admin ha fornito un seriale approvando la notifica, aggiorniamo anche il dispositivo
+    if serial_number and action != 'rifiutata' and notifica.asset:
+        duplicate = Asset.query.filter(
+            Asset.serial_number == serial_number,
+            Asset.id != notifica.asset.id
+        ).first()
+        if duplicate:
+            return jsonify({"error": "Seriale già esistente."}), 409
+
+        before_asset = notifica.asset.to_dict()
+        notifica.asset.serial_number = serial_number
+        notifica.asset.serial_missing = False
+        if notifica.asset.status == "Da verificare":
+            notifica.asset.status = "In uso"
+
+        db.session.add(AuditLog(
+            actor_user_id=current_user_id,
+            action="UPDATE_ASSET",
+            entity_type="Asset",
+            entity_id=notifica.asset.id,
+            before_json=json.dumps(before_asset),
+            after_json=json.dumps(notifica.asset.to_dict())
+        ))
+
+    before_notif = notifica.to_dict()
     notifica.mark_as_resolved(current_user)
     db.session.commit()
 
     # --- AUDIT LOG: Registriamo la risoluzione della notifica ---
-    log = AuditLog(
-        actor_user_id=int(get_jwt_identity()),
+    db.session.add(AuditLog(
+        actor_user_id=current_user_id,
         action="RESOLVE_NOTIFICATION",
         entity_type="Notification",
-        entity_id=notifica.id
-    )
-    db.session.add(log)
+        entity_id=notifica.id,
+        before_json=json.dumps(before_notif),
+        after_json=json.dumps(notifica.to_dict())
+    ))
     db.session.commit()
 
     return jsonify({"message": "Notifica risolta"}), 200
@@ -848,20 +1094,52 @@ def resolve_notification(notif_id):
 @api_bp.route('/audit-logs', methods=['GET'])
 @admin_required
 def get_audit_logs():
-    # Restituisce gli ultimi 100 log, ordinati dal più recente
-    logs = AuditLog.query.order_by(AuditLog.timestamp.desc()).limit(100).all()
-    result = []
-    for log in logs:
-        result.append({
+    # Restituisce il registro audit (solo lettura) con filtri e paginazione opzionali
+    query = AuditLog.query.outerjoin(User, AuditLog.actor_user_id == User.id)
+
+    action_filter = request.args.get('action', '').strip()
+    if action_filter:
+        query = query.filter(AuditLog.action == action_filter)
+
+    entity_filter = request.args.get('entity_type', '').strip()
+    if entity_filter:
+        query = query.filter(AuditLog.entity_type == entity_filter)
+
+    actor_filter = request.args.get('actor', '').strip()
+    if actor_filter:
+        query = query.filter(User.username.ilike(f"%{actor_filter}%"))
+
+    def _serialize_log(log):
+        return {
             "id": log.id,
             "actor": log.actor.username if log.actor else "Sistema",
             "action": log.action,
             "entity_type": log.entity_type,
             "entity_id": log.entity_id,
             "timestamp": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            "before": log.before_json,
             "details": log.after_json
-        })
-    return jsonify(result), 200
+        }
+
+    if 'page' in request.args or 'per_page' in request.args:
+        page = max(1, request.args.get('page', default=1, type=int))
+        per_page = min(100, max(1, request.args.get('per_page', default=25, type=int)))
+        # Ordine per timestamp e ID decrescenti per garantire l'ordine esatto anche nello stesso secondo
+        pagination = query.order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).paginate(
+            page=page, per_page=per_page, error_out=False
+        )
+        return jsonify({
+            "items": [_serialize_log(l) for l in pagination.items],
+            "page": pagination.page,
+            "per_page": pagination.per_page,
+            "total": pagination.total,
+            "pages": pagination.pages
+        }), 200
+
+    # Ordine per timestamp e ID decrescenti per mostrare sempre l'operazione più recente per prima
+    logs = query.order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).limit(100).all()
+    logs = query.order_by(AuditLog.timestamp.desc()).limit(100).all()
+    return jsonify([_serialize_log(l) for l in logs]), 200
 
 
 # =====================================================================
@@ -891,8 +1169,11 @@ def import_assets():
         return jsonify({"error": "Formati supportati: .xlsx, .csv, .ods"}), 400
 
     try:
+        current_user_id = int(get_jwt_identity())
         righe_importate = 0
         errori = []
+        seen_serials = set()  # Controlla duplicati anche all'interno dello stesso file
+        missing_serial_assets = []
 
         # Leggiamo tutte le colonne come testo (dtype=str) per preservare eventuali zeri iniziali
         # nei numeri seriali ed evitare che colonne vuote vengano interpretate come float64
@@ -925,9 +1206,11 @@ def import_assets():
                 errori.append(f"Riga {index+2} saltata (dati mancanti).")
                 continue
 
-            if serial and Asset.query.filter_by(serial_number=serial).first():
-                errori.append(f"Seriale duplicato saltato: {serial}")
-                continue
+            if serial:
+                if serial in seen_serials or Asset.query.filter_by(serial_number=serial).first():
+                    errori.append(f"Seriale duplicato saltato: {serial}")
+                    continue
+                seen_serials.add(serial)
 
             target_user = User.query.filter_by(username=assigned_to).first() if assigned_to else None
 
@@ -943,13 +1226,28 @@ def import_assets():
                 assigned_to=assigned_to
             )
             db.session.add(nuovo_asset)
+            if serial is None:
+                missing_serial_assets.append(nuovo_asset)
             righe_importate += 1
+
+        db.session.flush()  # Ottiene gli ID generati prima di creare le notifiche
+
+        # Apre una notifica per ogni dispositivo importato privo di seriale
+        for asset_senza_seriale in missing_serial_assets:
+            db.session.add(Notification(
+                type="Seriale Mancante",
+                message=f"Il dispositivo {asset_senza_seriale.name} è stato importato senza seriale.",
+                priority="alta",
+                asset_id=asset_senza_seriale.id,
+                user_id=current_user_id,
+                status="aperta"
+            ))
 
         db.session.commit()
 
         # --- AUDIT LOG: Registriamo l'importazione ---
         log = AuditLog(
-            actor_user_id=int(get_jwt_identity()),
+            actor_user_id=current_user_id,
             action="IMPORT_ASSETS",
             entity_type="Asset",
             after_json=json.dumps({"righe_importate": righe_importate})
