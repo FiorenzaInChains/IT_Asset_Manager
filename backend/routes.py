@@ -9,11 +9,13 @@ import secrets
 import uuid       # Per generare asset_tag univoci
 
 import pandas as pd
+from sqlalchemy import func
 from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
     jwt_required,
+    verify_jwt_in_request,
     get_jwt_identity,
     get_jwt,
     get_jti
@@ -48,11 +50,43 @@ from security import (
 api_bp = Blueprint('api', __name__)
 
 
+@api_bp.before_request
+def enforce_password_change():
+    
+    # Middleware eseguito prima di ogni rotta del Blueprint API:
+    # se l'utente autenticato ha must_change_password=True, blocca l'uso dell'app finché non completa il cambio password su /auth/change-password.
+    
+    exempt_endpoints = {
+        'api.login',
+        'api.activate_account',
+        'api.change_password_route',
+        'api.logout_route',
+    }
+    if not request.endpoint or request.endpoint in exempt_endpoints:
+        return None
+
+    try:
+        # Verifica opzionale: se il token manca o è invalido ci pensano i decoratori della rotta (401)
+        jwt_data = verify_jwt_in_request(optional=True)
+    except Exception:
+        return None
+
+    if jwt_data:
+        user_id = get_jwt_identity()
+        user = db.session.get(User, int(user_id))
+        if user and user.must_change_password:
+            return jsonify({
+                "error": "Cambio password obbligatorio al primo accesso prima di usare l'applicazione.",
+                "must_change_password": True
+            }), 403
+
+    return None
+
+
 def _issue_tokens_for_user(user):
-    """
-    Funzione helper interna: genera la coppia access_token + refresh_token
-    includendo ruolo e token_version, e salva il refresh token nel DB (solo hash e jti).
-    """
+    
+    # Funzione helper interna: genera la coppia access_token + refresh_token includendo ruolo e token_version, e salva il refresh token nel DB (solo hash e jti).
+    
     claims = {"role": user.role, "tv": user.token_version}
     access_token = create_access_token(identity=str(user.id), additional_claims=claims)
     refresh_token = create_refresh_token(identity=str(user.id), additional_claims=claims)
@@ -75,11 +109,11 @@ def _issue_tokens_for_user(user):
 @api_bp.route('/login', methods=['POST'])
 @limiter.limit("5 per minute")
 def login():
-    """
-    Endpoint per il login.
-    Riceve username e password, verifica l'hash con Argon2id e genera
-    una coppia access_token (breve scadenza) + refresh_token (revocabile).
-    """
+    
+    # Endpoint per il login.
+    # Riceve username e password, verifica l'hash con Argon2id e genera una coppia access_token (breve scadenza) + refresh_token (revocabile).
+    # Segnala inoltre se l'utente deve cambiare la password al primo accesso.
+
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('password'):
@@ -110,15 +144,25 @@ def login():
         "message": "Login effettuato",
         "access_token": access_token,
         "refresh_token": refresh_token,
-        "role": user.role
+        "role": user.role,
+        "must_change_password": user.must_change_password
     }), 200
 
 
 @api_bp.route('/users', methods=['GET'])
 @admin_required
 def get_users():
-    # Restituisce la lista completa degli utenti (solo per l'Admin, senza mai esporre le password)
-    users = User.query.all()
+    # Restituisce la lista utenti (solo Admin, senza password) con conteggio reale dei dispositivi
+    users = User.query.order_by(User.id).all()
+
+    # Query aggregata per contare i dispositivi assegnati a ciascun utente senza query N+1
+    counts_by_user_id = dict(
+        db.session.query(Asset.assigned_user_id, func.count(Asset.id))
+        .filter(Asset.assigned_user_id.isnot(None))
+        .group_by(Asset.assigned_user_id)
+        .all()
+    )
+
     result = []
     for u in users:
         result.append({
@@ -128,7 +172,8 @@ def get_users():
             "email": u.email,
             "role": u.role,
             "is_active": u.is_active,
-            "devices_count": 0  # Placeholder (verrà calcolato nelle priorità successive)
+            "must_change_password": u.must_change_password,
+            "devices_count": counts_by_user_id.get(u.id, 0)
         })
     return jsonify(result), 200
 
@@ -136,14 +181,19 @@ def get_users():
 @api_bp.route('/users', methods=['POST'])
 @admin_required
 def create_user():
-    """
-    Crea un nuovo utente (inizialmente disattivato e senza password).
-    Genera un codice di attivazione monouso e lo restituisce in chiaro solo ora all'Admin.
-    """
+    
+    # Crea un nuovo utente (inizialmente disattivato e senza password). Valida il ruolo consentito ('admin' o 'dipendente') e genera un codice monouso.
+    
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('email') or not data.get('full_name'):
         return jsonify({"error": "Dati obbligatori mancanti."}), 400
+
+    # Validazione esplicita del ruolo ammesso
+    allowed_roles = {'admin', 'dipendente'}
+    role = data.get('role', 'dipendente')
+    if role not in allowed_roles:
+        return jsonify({"error": "Ruolo non valido. Valori ammessi: admin, dipendente."}), 400
 
     if User.query.filter_by(username=data['username']).first():
         return jsonify({"error": "Username già in uso."}), 409
@@ -154,7 +204,7 @@ def create_user():
         username=data['username'],
         email=data['email'],
         full_name=data['full_name'],
-        role=data.get('role', 'dipendente'),
+        role=role,
         password_hash=None,           # Nullable finché l'utente non attiva l'account
         must_change_password=False,   # Sceglierà la password personale in attivazione
         is_active=False
@@ -189,6 +239,145 @@ def create_user():
         "id": nuovo_utente.id,
         "activation_code": codice_in_chiaro
     }), 201
+
+
+@api_bp.route('/users/<int:user_id>/assets', methods=['GET'])
+@admin_required
+def get_user_assets(user_id):
+    # Restituisce tutti i dispositivi associati a uno specifico utente (vista Admin)
+    user = db.session.get(User, user_id)
+    if not user:
+        return jsonify({"error": "Utente non trovato."}), 404
+
+    assets = Asset.query.filter(
+        (Asset.assigned_user_id == user.id) | (Asset.assigned_to == user.username)
+    ).order_by(Asset.id).all()
+
+    return jsonify([a.to_dict() for a in assets]), 200
+
+
+@api_bp.route('/users/<int:user_id>/deactivate', methods=['PATCH'])
+@api_bp.route('/users/<int:user_id>', methods=['DELETE'])
+@admin_required
+def deactivate_user(user_id):
+    
+    # Gestisce la rimozione di un utente tramite disattivazione logica (mai delete fisica) preservando lo storico. 
+    # Se l'utente ha beni assegnati, richiede riassegnazione controllata ('reassign_to' o 'reassign_to_user_id') oppure sgancio in magazzino ('unassign_assets': true).
+    
+    current_admin_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
+    if not user:
+        return jsonify({"error": "Utente non trovato."}), 404
+
+    if user.id == current_admin_id:
+        return jsonify({"error": "Non puoi disattivare il tuo stesso account."}), 400
+
+    if not user.is_active:
+        return jsonify({"error": "L'utente è già disattivato."}), 400
+
+    data = request.get_json(silent=True) or {}
+
+    # Recupera gli eventuali dispositivi ancora assegnati a questo utente
+    user_assets = Asset.query.filter(
+        (Asset.assigned_user_id == user.id) | (Asset.assigned_to == user.username)
+    ).all()
+
+    reassign_user_id = data.get('reassign_to_user_id')
+    reassign_username = data.get('reassign_to')
+    unassign_assets = bool(data.get('unassign_assets', False))
+
+    if user_assets:
+        if reassign_user_id or reassign_username:
+            # Riassegnazione controllata verso un altro utente attivo
+            target_user = (
+                db.session.get(User, int(reassign_user_id))
+                if reassign_user_id
+                else User.query.filter_by(username=reassign_username).first()
+            )
+            if not target_user:
+                return jsonify({"error": "Utente destinatario per la riassegnazione non trovato."}), 404
+            if not target_user.is_active or target_user.id == user.id:
+                return jsonify({"error": "L'utente destinatario deve essere diverso e attivo."}), 400
+
+            for asset in user_assets:
+                before_asset = json.dumps({
+                    "assigned_user_id": asset.assigned_user_id,
+                    "assigned_to": asset.assigned_to
+                })
+                asset.assigned_user_id = target_user.id
+                asset.assigned_to = target_user.username
+                db.session.add(AuditLog(
+                    actor_user_id=current_admin_id,
+                    action="REASSIGN_ASSET",
+                    entity_type="Asset",
+                    entity_id=asset.id,
+                    before_json=before_asset,
+                    after_json=json.dumps({
+                        "assigned_user_id": target_user.id,
+                        "assigned_to": target_user.username
+                    })
+                ))
+        elif unassign_assets:
+            # Rientro controllato dei beni in magazzino
+            for asset in user_assets:
+                before_asset = json.dumps({
+                    "assigned_user_id": asset.assigned_user_id,
+                    "assigned_to": asset.assigned_to,
+                    "status": asset.status
+                })
+                asset.assigned_user_id = None
+                asset.assigned_to = None
+                if asset.status == "In uso":
+                    asset.status = "In magazzino"
+                db.session.add(AuditLog(
+                    actor_user_id=current_admin_id,
+                    action="UNASSIGN_ASSET",
+                    entity_type="Asset",
+                    entity_id=asset.id,
+                    before_json=before_asset,
+                    after_json=json.dumps({
+                        "assigned_user_id": None,
+                        "assigned_to": None,
+                        "status": asset.status
+                    })
+                ))
+        else:
+            # Blocca la disattivazione finché non viene scelta una destinazione per i beni
+            return jsonify({
+                "error": (
+                    f"L'utente ha {len(user_assets)} dispositivi assegnati. "
+                    "Specifica 'reassign_to' (o 'reassign_to_user_id') oppure 'unassign_assets': true."
+                )
+            }), 409
+
+    now = utcnow_naive()
+    before_user = json.dumps({"username": user.username, "is_active": user.is_active})
+
+    # Disattivazione logica + revoca immediata di tutti i token e codici pendenti
+    user.is_active = False
+    user.token_version += 1
+    RefreshToken.query.filter_by(user_id=user.id, revoked_at=None).update({"revoked_at": now})
+    ActivationToken.query.filter_by(user_id=user.id, used_at=None).delete()
+
+    # --- AUDIT LOG: Registriamo la disattivazione logica dell'utente ---
+    db.session.add(AuditLog(
+        actor_user_id=current_admin_id,
+        action="DEACTIVATE_USER",
+        entity_type="User",
+        entity_id=user.id,
+        before_json=before_user,
+        after_json=json.dumps({
+            "username": user.username,
+            "is_active": False,
+            "reassigned_assets_count": len(user_assets)
+        })
+    ))
+    db.session.commit()
+
+    return jsonify({
+        "message": f"Utente {user.username} disattivato con successo.",
+        "reassigned_assets_count": len(user_assets)
+    }), 200
 
 
 @api_bp.route('/users/<int:user_id>/reset', methods=['POST'])
@@ -247,10 +436,9 @@ def reset_user_password(user_id):
 @api_bp.route('/auth/activate', methods=['POST'])
 @limiter.limit("10 per minute")
 def activate_account():
-    """
-    Attiva l'account usando il codice temporaneo monouso e imposta la password personale.
-    Verifica la robustezza della password lato server prima di salvare l'hash Argon2id.
-    """
+    
+    # Attiva l'account usando il codice temporaneo monouso e imposta la password personale.
+    # Verifica la robustezza della password lato server prima di salvare l'hash Argon2id.
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('code') or not data.get('password'):
@@ -305,11 +493,10 @@ def activate_account():
 @jwt_required(refresh=True)
 @limiter.limit("20 per minute")
 def refresh_token_route():
-    """
-    Rinnova l'access_token usando un refresh_token valido.
-    Applica la refresh token rotation: il vecchio refresh token viene revocato subito
-    e ne viene emesso uno nuovo.
-    """
+    
+    # Rinnova l'access_token usando un refresh_token valido.
+    # Applica la refresh token rotation: il vecchio refresh token viene revocato subito e ne viene emesso uno nuovo.
+    
     current_user_id = int(get_jwt_identity())
     jwt_data = get_jwt()
 
@@ -344,11 +531,10 @@ def refresh_token_route():
 @api_bp.route('/auth/logout', methods=['POST'])
 @jwt_required(verify_type=False)
 def logout_route():
-    """
-    Effettua il logout lato server: accetta sia access token che refresh token,
-    revoca tutti i refresh token attivi dell'utente e incrementa token_version
-    invalidando all'istante la sessione corrente.
-    """
+    
+    # Effettua il logout lato server: accetta sia access token che refresh token, revoca tutti i refresh token attivi dell'utente e incrementa token_version
+    # invalidando all'istante la sessione corrente.
+    
     current_user_id = int(get_jwt_identity())
     user = db.session.get(User, current_user_id)
     if not user:
@@ -371,6 +557,72 @@ def logout_route():
     return jsonify({"message": "Logout effettuato con successo."}), 200
 
 
+@api_bp.route('/auth/change-password', methods=['POST'])
+@jwt_required()
+@limiter.limit("10 per minute")
+def change_password_route():
+    
+    # Permette all'utente autenticato di cambiare la propria password (obbligatorio al primo accesso per l'admin iniziale con must_change_password=True).
+    # Revoca tutti i vecchi token ed emette una nuova coppia valida.
+    
+    data = request.get_json() or {}
+    current_password = data.get('current_password') or data.get('old_password')
+    new_password = data.get('new_password')
+
+    if not current_password or not new_password:
+        return jsonify({"error": "Inserisci la password attuale e la nuova password."}), 400
+
+    current_user_id = int(get_jwt_identity())
+    user = db.session.get(User, current_user_id)
+    if not user or not user.is_active:
+        return jsonify({"error": "Utente non valido o disattivato."}), 401
+
+    # Verifica che la password attuale corrisponda all'hash salvato
+    if not verify_password(user.password_hash, current_password):
+        return jsonify({"error": "Password attuale non corretta."}), 401
+
+    # Impedisce di reimpostare la stessa identica password
+    if verify_password(user.password_hash, new_password):
+        return jsonify({"error": "La nuova password deve essere diversa da quella attuale."}), 400
+
+    # Controllo robustezza della nuova password
+    is_strong, pwd_error = validate_password_strength(new_password)
+    if not is_strong:
+        return jsonify({"error": pwd_error}), 400
+
+    now = utcnow_naive()
+    before_state = json.dumps({"must_change_password": user.must_change_password})
+
+    # Aggiorna password, sblocca must_change_password e revoca tutte le sessioni precedenti
+    user.password_hash = hash_password(new_password)
+    user.must_change_password = False
+    user.password_changed_at = now
+    user.token_version += 1
+    RefreshToken.query.filter_by(user_id=user.id, revoked_at=None).update({"revoked_at": now})
+
+    # Emette nuovi token già aggiornati con il nuovo token_version
+    new_access, new_refresh = _issue_tokens_for_user(user)
+
+    # --- AUDIT LOG: Registriamo il cambio password ---
+    log = AuditLog(
+        actor_user_id=user.id,
+        action="CHANGE_PASSWORD",
+        entity_type="User",
+        entity_id=user.id,
+        before_json=before_state,
+        after_json=json.dumps({"must_change_password": False})
+    )
+    db.session.add(log)
+    db.session.commit()
+
+    return jsonify({
+        "message": "Password aggiornata con successo.",
+        "access_token": new_access,
+        "refresh_token": new_refresh,
+        "must_change_password": False
+    }), 200
+
+
 # =====================================================================
 # 2. GESTIONE DISPOSITIVI (ASSETS)
 # =====================================================================
@@ -379,7 +631,7 @@ def logout_route():
 @jwt_required()
 def get_assets():
     # Restituisce i dispositivi in base al ruolo dell'utente
-    current_user_id = get_jwt_identity()
+    current_user_id = int(get_jwt_identity())
     role = get_jwt().get("role")
 
     if role == "admin":
@@ -388,10 +640,14 @@ def get_assets():
         user = db.session.get(User, current_user_id)
         if not user:
             return jsonify({"msg": "Utente non valido"}), 401
-        query = Asset.query.filter(Asset.assigned_to == user.username)  # Il dipendente vede solo i suoi
+        # Il dipendente vede solo i dispositivi assegnati al suo ID o username
+        query = Asset.query.filter(
+            (Asset.assigned_user_id == user.id) | (Asset.assigned_to == user.username)
+        )
 
     assets = query.order_by(Asset.id).all()
     return jsonify([a.to_dict() for a in assets]), 200
+
 
 @api_bp.route('/assets', methods=['POST'])
 @jwt_required()
@@ -568,7 +824,7 @@ def resolve_notification(notif_id):
     if not notifica:
         return jsonify({"error": "Notifica non trovata"}), 404
 
-    current_user = db.session.get(User, get_jwt_identity())
+    current_user = db.session.get(User, int(get_jwt_identity()))
     notifica.mark_as_resolved(current_user)
     db.session.commit()
 
@@ -638,14 +894,17 @@ def import_assets():
         righe_importate = 0
         errori = []
 
+        # Leggiamo tutte le colonne come testo (dtype=str) per preservare eventuali zeri iniziali
+        # nei numeri seriali ed evitare che colonne vuote vengano interpretate come float64
         if filename.endswith('.xlsx'):
-            df = pd.read_excel(file)
+            df = pd.read_excel(file, dtype=str)
         elif filename.endswith('.csv'):
-            df = pd.read_csv(file)
+            df = pd.read_csv(file, dtype=str)
         elif filename.endswith('.ods'):
-            df = pd.read_excel(file, engine='odf')
+            df = pd.read_excel(file, engine='odf', dtype=str)
 
-        df = df.fillna('')
+        # Cast esplicito al tipo stringa prima di fillna('') per azzerare i warning di Pandas
+        df = df.astype("string").fillna('')
 
         for index, row in df.iterrows():
             try:
@@ -669,7 +928,7 @@ def import_assets():
             if serial and Asset.query.filter_by(serial_number=serial).first():
                 errori.append(f"Seriale duplicato saltato: {serial}")
                 continue
-            
+
             target_user = User.query.filter_by(username=assigned_to).first() if assigned_to else None
 
             nuovo_asset = Asset(

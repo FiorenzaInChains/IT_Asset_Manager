@@ -94,6 +94,20 @@ def new_asset(**over):
 
 # FIXTURES
 
+@pytest.fixture(scope="session", autouse=True)
+def prepare_test_admin():
+    
+    # Sblocca must_change_password sull'account admin di servizio per i test generali, lasciando invece il test dedicato al flusso di primo accesso su un admin creato ad hoc.
+    
+    from database import db
+    from models import User
+
+    with app.app_context():
+        admin = User.query.filter_by(username=ADMIN_USERNAME).first()
+        if admin and admin.must_change_password:
+            admin.must_change_password = False
+            db.session.commit()
+
 @pytest.fixture
 def client():
     app.config["TESTING"] = True
@@ -266,6 +280,103 @@ class TestSecurityAndSessions:
         assert client.get(url("/assets"), headers=auth(access_2)).status_code == 401
         assert client.get(url("/assets"), headers=auth(access_1)).status_code == 401
         assert client.post(url("/auth/refresh"), headers=auth(refresh_2)).status_code == 401
+
+    def test_admin_must_change_password_primo_accesso(self, client, admin_token):
+        # Crea e attiva un secondo account admin, poi imposta must_change_password=True
+        from database import db
+        from models import User
+
+        username, _, code = create_user(client, admin_token, role="admin")
+        assert client.post(
+            url("/auth/activate"),
+            json={"username": username, "code": code, "password": EMPLOYEE_PASSWORD}
+        ).status_code == 200
+
+        with app.app_context():
+            u = User.query.filter_by(username=username).first()
+            u.must_change_password = True
+            db.session.commit()
+
+        # Il login riesce ma segnala must_change_password=True
+        login_resp = client.post(url("/login"), json={"username": username, "password": EMPLOYEE_PASSWORD})
+        assert login_resp.status_code == 200
+        login_data = login_resp.get_json()
+        assert login_data["must_change_password"] is True
+        temp_token = login_data["access_token"]
+
+        # Le altre rotte protette devono essere bloccate (403) prima del cambio password
+        assert client.get(url("/users"), headers=auth(temp_token)).status_code == 403
+        assert client.get(url("/assets"), headers=auth(temp_token)).status_code == 403
+
+        # Password attuale errata -> 401; nuova password debole -> 400
+        assert client.post(
+            url("/auth/change-password"),
+            json={"current_password": "sbagliata", "new_password": "NuovaPassword!1"},
+            headers=auth(temp_token)
+        ).status_code == 401
+        assert client.post(
+            url("/auth/change-password"),
+            json={"current_password": EMPLOYEE_PASSWORD, "new_password": "debole"},
+            headers=auth(temp_token)
+        ).status_code == 400
+
+        # Cambio password valido -> 200, vecchio token revocato e nuovo token sbloccato
+        ok_resp = client.post(
+            url("/auth/change-password"),
+            json={"current_password": EMPLOYEE_PASSWORD, "new_password": "NuovaPassword!1"},
+            headers=auth(temp_token)
+        )
+        assert ok_resp.status_code == 200
+        new_token = ok_resp.get_json()["access_token"]
+        assert ok_resp.get_json()["must_change_password"] is False
+
+        assert client.get(url("/assets"), headers=auth(temp_token)).status_code == 401
+        assert client.get(url("/users"), headers=auth(new_token)).status_code == 200
+
+    def test_create_user_ruolo_non_valido(self, client, admin_token):
+        resp = client.post(
+            url("/users"),
+            json={"username": f"bad_{uid()}", "email": f"{uid()}@test.it", "full_name": "Bad", "role": "superadmin"},
+            headers=auth(admin_token)
+        )
+        assert resp.status_code == 400
+
+    def test_get_users_devices_count_e_disattivazione_con_riassegnazione(self, client, admin_token, employee):
+        emp_a, emp_a_token = employee
+        emp_b, _, code_b = create_user(client, admin_token)
+        assert client.post(
+            url("/auth/activate"),
+            json={"username": emp_b, "code": code_b, "password": EMPLOYEE_PASSWORD}
+        ).status_code == 200
+
+        # Assegna un dispositivo a emp_a
+        asset = new_asset(assigned_to=emp_a)
+        assert client.post(url("/assets"), json=asset, headers=auth(admin_token)).status_code in (200, 201)
+
+        # Verifica che devices_count sia 1 in GET /users e presente in GET /users/<id>/assets
+        users = client.get(url("/users"), headers=auth(admin_token)).get_json()
+        user_a_obj = next(u for u in users if u["username"] == emp_a)
+        assert user_a_obj["devices_count"] >= 1
+        uid_a = user_a_obj["id"]
+
+        user_a_assets = client.get(url(f"/users/{uid_a}/assets"), headers=auth(admin_token)).get_json()
+        assert any(a["serial_number"] == asset["serial_number"] for a in user_a_assets)
+
+        # Disattivazione senza riassegnazione né unassign -> 409 Conflict
+        assert client.delete(url(f"/users/{uid_a}"), headers=auth(admin_token)).status_code == 409
+
+        # Disattivazione con riassegnazione controllata verso emp_b -> 200 OK
+        deact_resp = client.delete(
+            url(f"/users/{uid_a}"),
+            json={"reassign_to": emp_b},
+            headers=auth(admin_token)
+        )
+        assert deact_resp.status_code == 200
+
+        # Il token di emp_a viene revocato e il bene passa a emp_b
+        assert client.get(url("/assets"), headers=auth(emp_a_token)).status_code == 401
+        emp_b_token = get_token(client, emp_b, EMPLOYEE_PASSWORD)
+        assert find_asset(client, emp_b_token, asset["serial_number"]) is not None
 
 
 
