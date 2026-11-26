@@ -1,0 +1,7 @@
+# Namespace dedicato per isolare tutte le risorse dell'applicazione Nexus nel cluster MicroK8s
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexus
+  labels:
+    app: nexus

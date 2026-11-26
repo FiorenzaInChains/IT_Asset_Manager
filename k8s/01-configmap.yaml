@@ -1,0 +1,14 @@
+# ConfigMap con le configurazioni NON sensibili condivise dai pod applicativi
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexus-config
+  namespace: nexus
+data:
+  # Nome del Service Kubernetes di MySQL (risolto dal DNS interno del cluster)
+  MYSQL_HOST: "mysql"
+  MYSQL_DATABASE: "it_asset_manager"
+  MYSQL_USER: "asset_user"
+  FLASK_APP: "app.py"
+  # Rate limiting attivo in produzione su /login, /auth/activate, /auth/refresh, /auth/change-password
+  RATELIMIT_ENABLED: "true"
