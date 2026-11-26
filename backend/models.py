@@ -1,12 +1,13 @@
 # backend/models.py
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from database import db
 
 
 # Funzione helper per ottenere l'orario UTC corrente senza fuso orario (naive),
 # compatibile con Python 3.13+ e con le colonne DATETIME di MySQL
 def utcnow_naive():
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 # =====================================================================
@@ -231,9 +232,8 @@ class ActivationToken(db.Model):
     def is_valid(self):
         if self.used_at is not None:
             return False
-        if utcnow_naive() > self.expires_at:
-            return False
-        return True
+        # Confronto diretto booleano al posto di if/return True-False (regola SIM103)
+        return utcnow_naive() <= self.expires_at
 
     # Marca il codice come utilizzato così non possa mai essere riusato una seconda volta
     def mark_as_used(self):

@@ -2,13 +2,18 @@
 
 import os
 from datetime import timedelta
-from flask import Flask, render_template, redirect, url_for
+
+from flask import Flask, redirect, render_template, url_for
 from flask_migrate import Migrate
+
 from database import db
-from models import User, Asset, RefreshToken
+from extensions import limiter
+
+# Import dei modelli necessario affinché Flask-Migrate/Alembic rilevi tutte le tabelle
+from models import Asset, RefreshToken, User  # noqa: F401
 from routes import api_bp
 from security import jwt
-from extensions import limiter
+
 
 def create_app():
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -58,8 +63,8 @@ def create_app():
     db.init_app(app)
     jwt.init_app(app) 
     
-    # --- INIZIALIZZAZIONE ALEMBIC ---
-    migrate = Migrate(app, db)
+    # Inizializza Alembic/Flask-Migrate per gestire le migrazioni del database
+    Migrate(app, db)
     # -------------------------------
 
     # Registrazione Rotte API
