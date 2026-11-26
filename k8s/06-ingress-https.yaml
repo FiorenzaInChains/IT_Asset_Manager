@@ -1,0 +1,31 @@
+# Ingress HTTPS per esporre Nexus tramite il controller Ingress di MicroK8s
+# Prerequisiti su MicroK8s:
+#   microk8s enable ingress
+#   creare il secret TLS 'nexus-tls' nel namespace 'nexus' (vedi README.md)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nexus-ingress
+  namespace: nexus
+  annotations:
+    # Consente l'upload di file Excel/CSV/ODS fino a 5 MB (il default di NGINX è 1 MB)
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    # Forza il reindirizzamento automatico da HTTP a HTTPS
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: public
+  tls:
+    - hosts:
+        - nexus.local
+      secretName: nexus-tls
+  rules:
+    - host: nexus.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexus-web
+                port:
+                  number: 80

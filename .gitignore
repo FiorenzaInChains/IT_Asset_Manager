@@ -17,3 +17,7 @@ mysql_data/
 
 # Backup locali del database (non vanno mai caricati su GitHub)
 backups/
+
+# Segreti Kubernetes reali (committare solo *.example.yaml)
+k8s/*secret.yaml
+!k8s/*.example.yaml

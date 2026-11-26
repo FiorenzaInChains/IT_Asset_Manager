@@ -1,0 +1,98 @@
+# Deployment dell'applicazione Flask + Frontend (immagine auto-contenuta da registry MicroK8s)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-web
+  namespace: nexus
+  labels:
+    app: nexus-web
+spec:
+  # 1 replica mantiene coerente il rate limiter in RAM (per scalare a >1 replica aggiungere Redis)
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nexus-web
+  template:
+    metadata:
+      labels:
+        app: nexus-web
+    spec:
+      # InitContainer: attende che MySQL risponda sulla porta 3306, poi applica le migrazioni e il seed idempotente
+      initContainers:
+        - name: db-migrate-and-seed
+          image: localhost:32000/nexus-backend:v1
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: nexus-config
+            - secretRef:
+                name: nexus-secret
+          command:
+            - sh
+            - -c
+            - |
+              python -c "
+              import os, socket, time
+              host = os.environ['MYSQL_HOST']
+              while True:
+                  try:
+                      with socket.create_connection((host, 3306), timeout=2):
+                          break
+                  except OSError:
+                      print('In attesa di MySQL...')
+                      time.sleep(2)
+              "
+              flask db upgrade && python seed.py
+
+      containers:
+        - name: nexus-web
+          # Registry locale di MicroK8s (abilitabile con: microk8s enable registry)
+          # In alternativa, sostituisci con la tua immagine su Docker Hub (es. utente/nexus-backend:v1)
+          image: localhost:32000/nexus-backend:v1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: nexus-config
+            - secretRef:
+                name: nexus-secret
+          # Verifica che Flask/Gunicorn risponda correttamente sulla pagina iniziale /login
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: 5000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+---
+# Service interno ClusterIP per esporre nexus-web verso l'Ingress HTTPS
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus-web
+  namespace: nexus
+  labels:
+    app: nexus-web
+spec:
+  type: ClusterIP
+  selector:
+    app: nexus-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 5000

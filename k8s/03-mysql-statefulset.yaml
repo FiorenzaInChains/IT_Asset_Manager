@@ -1,0 +1,87 @@
+# Service Headless per dare a MySQL un hostname DNS stabile ('mysql') dentro il namespace nexus
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: nexus
+  labels:
+    app: nexus-mysql
+spec:
+  clusterIP: None
+  selector:
+    app: nexus-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+
+---
+# StatefulSet MySQL 8.4 con volume persistente (PVC) creato automaticamente per ogni replica
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  namespace: nexus
+spec:
+  serviceName: "mysql"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nexus-mysql
+  template:
+    metadata:
+      labels:
+        app: nexus-mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4.13
+          ports:
+            - containerPort: 3306
+              name: mysql
+          env:
+            - name: MYSQL_DATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: MYSQL_DATABASE
+            - name: MYSQL_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: nexus-config
+                  key: MYSQL_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secret
+                  key: MYSQL_PASSWORD
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secret
+                  key: MYSQL_ROOT_PASSWORD
+          # Controlla che MySQL sia pronto prima di instradare il traffico
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+  # PersistentVolumeClaim automatico (usa la StorageClass predefinita di MicroK8s, es. microk8s-hostpath)
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
