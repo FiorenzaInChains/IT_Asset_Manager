@@ -76,13 +76,13 @@ jobs:
         cd backend
         pytest test_api.py -v
 
-  # Job 2: verifica che il Dockerfile del backend compili correttamente dopo lint e test
+  # Job 2: verifica che l'immagine di produzione (backend + frontend) compili correttamente
   docker-build:
     needs: lint-and-test
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
 
-    # Costruisce l'immagine Docker del backend associandola al commit corrente
-    - name: Build backend Docker image
-      run: docker build -t nexus-backend:${{ github.sha }} ./backend
+    # Costruisce l'immagine Docker di produzione dalla root del repository
+    - name: Build production Docker image
+      run: docker build -f backend/Dockerfile -t nexus-backend:${{ github.sha }} .
