@@ -7,7 +7,7 @@ on:
     branches: [ "main" ]
 
 jobs:
-  test:
+  lint-and-test:
     runs-on: ubuntu-latest
 
     services:
@@ -38,6 +38,12 @@ jobs:
         pip install -r backend/requirements.txt
         pip install -r backend/requirements-dev.txt
 
+    # Controllo statico e qualità del codice Python (escludiamo le migrazioni generate da Alembic)
+    - name: Lint backend with Ruff
+      run: |
+        ruff check backend --exclude backend/migrations
+
+    # Applica tutte le migrazioni Alembic e popola gli utenti iniziali
     - name: Run migrations and seed
       env:
         MYSQL_USER: root
@@ -50,6 +56,7 @@ jobs:
         flask db upgrade
         python seed.py
 
+    # Esegue tutta la suite pytest contro MySQL reale
     - name: Run tests
       env:
         MYSQL_USER: root
@@ -61,3 +68,13 @@ jobs:
       run: |
         cd backend
         pytest test_api.py -v
+
+  # Verifica che il Dockerfile del backend compili correttamente dopo lint e test
+  docker-build:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build backend Docker image
+      run: docker build -t nexus-backend:${{ github.sha }} ./backend

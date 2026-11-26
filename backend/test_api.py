@@ -2,9 +2,6 @@
 
 # Sezione 8 Specifiche PDF
 
-import pytest
-from app import app
-#
 # Test delle API di Nexus (vedi API_DOCUMENTATIONS.md)
 # Eseguire con:  pytest test_api.py -v
 #
@@ -17,6 +14,7 @@ import io
 import uuid
 
 import pytest
+
 from app import app
 
 # ---------------------------------------------------------------------------
@@ -171,9 +169,9 @@ class TestUsers:
         assert "password" not in text or "password_hash" not in text
 
     def test_create_user_ok_e_codice_mostrato(self, client, admin_token):
-        username, data, code = create_user(client, admin_token)
+        # Verifica che il codice di attivazione venga mostrato solo alla creazione e mai in lista utenti
+        _, _, code = create_user(client, admin_token)
         assert code
-        # il codice non deve comparire nella lista utenti
         listing = client.get(url("/users"), headers=auth(admin_token)).get_data(as_text=True)
         assert code not in listing
 
@@ -601,14 +599,15 @@ class TestAuditLogs:
         assert client.get(url("/audit-logs")).status_code == 401
 
     def test_admin_max_100_e_contiene_azioni(self, client, admin_token):
-        username, _, _ = create_user(client, admin_token)
+        # Verifica il limite massimo di 100 record e la presenza delle azioni principali
+        create_user(client, admin_token)
         resp = client.get(url("/audit-logs"), headers=auth(admin_token))
         assert resp.status_code == 200
         data = resp.get_json()
         logs = data if isinstance(data, list) else next(v for v in data.values() if isinstance(v, list))
         assert len(logs) <= 100
-        assert any(l.get("action") == "CREATE_USER" for l in logs)
-        assert any(l.get("action") == "LOGIN" for l in logs)
+        assert any(item.get("action") == "CREATE_USER" for item in logs)
+        assert any(item.get("action") == "LOGIN" for item in logs)
 
 
 
@@ -688,3 +687,117 @@ class TestExport:
     def test_formato_non_valido(self, client, admin_token):
         resp = client.get(url("/assets/export?format=exe"), headers=auth(admin_token))
         assert resp.status_code in (200, 400)
+        
+# =====================================================================
+# 6. PERMESSI DI RUOLO (403) E CASI LIMITE AGGIUNTIVI
+# =====================================================================
+
+class TestRolePermissionsAndEdgeCases:
+    def test_dipendente_bloccato_su_tutte_le_rotte_admin(self, client, admin_token, employee):
+        # Verifica che un dipendente riceva sempre 403 Forbidden su ogni endpoint riservato all'Admin
+        emp_user, emp_token = employee
+        emp_uid = user_id(client, admin_token, emp_user)
+
+        # Crea una notifica aperta da usare nel test su /notifications/<id>/resolve
+        asset_no_sn = new_asset(serial_number=None, serial_missing=True, name=f"NoSN-{uid()}")
+        client.post(url("/assets"), json=asset_no_sn, headers=auth(admin_token))
+        notifs = client.get(url("/notifications"), headers=auth(admin_token)).get_json()
+        notif_id = notifs[0]["id"]
+
+        assert client.get(url("/users"), headers=auth(emp_token)).status_code == 403
+        assert client.get(url(f"/users/{emp_uid}/assets"), headers=auth(emp_token)).status_code == 403
+        assert client.post(url(f"/users/{emp_uid}/reset"), headers=auth(emp_token)).status_code == 403
+        assert client.patch(url(f"/users/{emp_uid}/deactivate"), headers=auth(emp_token)).status_code == 403
+        assert client.delete(url(f"/users/{emp_uid}"), headers=auth(emp_token)).status_code == 403
+        assert client.get(url("/notifications"), headers=auth(emp_token)).status_code == 403
+        assert client.put(url(f"/notifications/{notif_id}/resolve"), headers=auth(emp_token)).status_code == 403
+        assert client.get(url("/audit-logs"), headers=auth(emp_token)).status_code == 403
+        assert client.post(url("/assets/import"), headers=auth(emp_token)).status_code == 403
+        assert client.get(url("/assets/export"), headers=auth(emp_token)).status_code == 403
+
+    def test_dipendente_non_puo_assegnare_asset_ad_altri_in_creazione(self, client, admin_token, employee):
+        # Anche se il dipendente invia assigned_to="admin", il server deve forzare l'assegnazione a sé stesso
+        emp_user, emp_token = employee
+        asset = new_asset(assigned_to="admin")
+        resp = client.post(url("/assets"), json=asset, headers=auth(emp_token))
+        assert resp.status_code == 201
+
+        created = find_asset(client, admin_token, asset["serial_number"])
+        assert created["assigned_to"] == emp_user
+
+    def test_rimozione_seriale_in_put_apre_notifica(self, client, admin_token, employee):
+        # Se un dipendente rimuove il seriale in modifica, lo stato torna "Da verificare" e si apre una notifica
+        emp_user, emp_token = employee
+        asset = new_asset(assigned_to=emp_user, name=f"RimozioneSN-{uid()}")
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        before_open = client.get(url("/notifications?status=aperta"), headers=auth(admin_token)).get_json()
+        resp = client.put(
+            url(f"/assets/{asset_id}"),
+            json={**asset, "serial_number": None, "serial_missing": True},
+            headers=auth(emp_token)
+        )
+        assert resp.status_code == 200
+
+        after_open = client.get(url("/notifications?status=aperta"), headers=auth(admin_token)).get_json()
+        assert len(after_open) == len(before_open) + 1
+        assert after_open[0]["asset_id"] == asset_id
+
+    def test_resolve_notification_con_seriale_aggiorna_asset(self, client, admin_token):
+        # Verifica il payload opzionale { action: "approvata", serial_number: "..." } su /notifications/<id>/resolve
+        asset = new_asset(serial_number=None, serial_missing=True, name=f"ResolveSN-{uid()}")
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        notifs = client.get(url("/notifications?status=aperta"), headers=auth(admin_token)).get_json()
+        notif_id = next(n["id"] for n in notifs if n["asset_id"] == asset_id)
+
+        new_serial = f"SN-{uid()}"
+        resp = client.put(
+            url(f"/notifications/{notif_id}/resolve"),
+            json={"action": "approvata", "serial_number": new_serial},
+            headers=auth(admin_token)
+        )
+        assert resp.status_code == 200
+
+        updated = client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).get_json()
+        assert updated["serial_number"] == new_serial
+        assert updated["serial_missing"] is False
+        assert updated["status"] == "In uso"
+
+    def test_disattivazione_admin_su_se_stesso_e_unassign_assets(self, client, admin_token):
+        # L'admin non può disattivare il proprio account; con unassign_assets=True i beni rientrano in magazzino
+        users = client.get(url("/users"), headers=auth(admin_token)).get_json()
+        admin_id = next(u["id"] for u in users if u["username"] == ADMIN_USERNAME)
+        assert client.delete(url(f"/users/{admin_id}"), headers=auth(admin_token)).status_code == 400
+
+        emp_name, _, code = create_user(client, admin_token)
+        client.post(url("/auth/activate"), json={"username": emp_name, "code": code, "password": EMPLOYEE_PASSWORD})
+        emp_id = user_id(client, admin_token, emp_name)
+
+        asset = new_asset(assigned_to=emp_name)
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        resp = client.patch(
+            url(f"/users/{emp_id}/deactivate"),
+            json={"unassign_assets": True},
+            headers=auth(admin_token)
+        )
+        assert resp.status_code == 200
+
+        updated_asset = client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).get_json()
+        assert updated_asset["assigned_to"] is None
+        assert updated_asset["status"] == "In magazzino"
+
+    def test_paginazione_users_e_audit_logs(self, client, admin_token):
+        # Verifica il supporto alla paginazione su /users e /audit-logs
+        users_page = client.get(url("/users?page=1&per_page=1"), headers=auth(admin_token))
+        assert users_page.status_code == 200
+        u_data = users_page.get_json()
+        assert len(u_data["items"]) == 1
+        assert u_data["total"] >= 2
+
+        logs_page = client.get(url("/audit-logs?page=1&per_page=5"), headers=auth(admin_token))
+        assert logs_page.status_code == 200
+        l_data = logs_page.get_json()
+        assert len(l_data["items"]) <= 5
+        assert l_data["total"] >= 1

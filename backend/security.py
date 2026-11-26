@@ -2,10 +2,15 @@
 
 import re
 from functools import wraps
-from flask import jsonify
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from flask_jwt_extended import JWTManager, verify_jwt_in_request, get_jwt
+from flask import jsonify
+from flask_jwt_extended import JWTManager, get_jwt, verify_jwt_in_request
+
+# Eccezioni specifiche emesse da Flask-JWT-Extended e PyJWT (evita except Exception generico)
+from flask_jwt_extended.exceptions import JWTExtendedException
+from jwt.exceptions import PyJWTError
 
 # Inizializziamo il gestore dei token JWT
 jwt = JWTManager()
@@ -13,8 +18,8 @@ jwt = JWTManager()
 # Funzione chiamata automaticamente da Flask-JWT-Extended ad ogni richiesta protetta
 @jwt.token_in_blocklist_loader
 def check_if_token_revoked(jwt_header, jwt_payload):
-    from models import User, RefreshToken, utcnow_naive
     from database import db
+    from models import RefreshToken, User, utcnow_naive
 
     user_id = jwt_payload.get('sub')
     if not user_id:
@@ -72,6 +77,7 @@ def validate_password_strength(password: str) -> tuple[bool, str | None]:
         return False, "La password deve contenere almeno un simbolo speciale."
     return True, None
 
+# Decoratore per proteggere le rotte riservate esclusivamente agli amministratori
 def admin_required(fn):
     @wraps(fn)
     def wrappers(*args, **kwargs):
@@ -80,7 +86,8 @@ def admin_required(fn):
             claims = get_jwt()
             if claims.get("role") != "admin":
                 return jsonify({"error": "Accesso riservato agli amministratori"}), 403
-        except Exception:
+        # Intercettiamo solo errori relativi al token JWT o a un payload malformato (regola BLE001)
+        except (JWTExtendedException, PyJWTError, ValueError, TypeError):
             return jsonify({"error": "Token mancante o non valido"}), 401
         return fn(*args, **kwargs)
     return wrappers

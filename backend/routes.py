@@ -1,49 +1,53 @@
 # backend/routes.py
 
 # --- IMPORT DELLE LIBRERIE ---
+import hashlib
+import json  # Per salvare i dettagli dell'audit log in formato JSON
+import secrets
+import uuid  # Per generare asset_tag univoci
 from datetime import timedelta
 from io import BytesIO
-import hashlib
-import json       # Per salvare i dettagli dell'audit log in formato JSON
-import secrets
-import uuid       # Per generare asset_tag univoci
 
 import pandas as pd
-from sqlalchemy import func, or_
-from flask import Blueprint, request, jsonify, send_file, current_app
+from flask import Blueprint, current_app, jsonify, request, send_file
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
+    get_jti,
+    get_jwt,
+    get_jwt_identity,
     jwt_required,
     verify_jwt_in_request,
-    get_jwt_identity,
-    get_jwt,
-    get_jti
 )
+
+# Eccezioni specifiche emesse da Flask-JWT-Extended e PyJWT (evita except Exception generico)
+from flask_jwt_extended.exceptions import JWTExtendedException
+from jwt.exceptions import PyJWTError
 
 # --- IMPORT PER LA GENERAZIONE DEL PDF ---
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+from sqlalchemy import func, or_
 
 # --- IMPORT INTERNI DEL PROGETTO ---
 from database import db
 from extensions import limiter
 from models import (
-    User,
-    Asset,
-    Notification,
     ActivationToken,
+    Asset,
     AuditLog,
+    Notification,
     RefreshToken,
-    utcnow_naive
+    User,
+    utcnow_naive,
 )
 from security import (
-    verify_password,
     admin_required,
     hash_password,
-    validate_password_strength
+    validate_password_strength,
+    verify_password,
 )
 
 # Creazione del Blueprint per raggruppare tutte le rotte API
@@ -67,7 +71,8 @@ def enforce_password_change():
     try:
         # Verifica opzionale: se il token manca o è invalido ci pensano i decoratori della rotta (401)
         jwt_data = verify_jwt_in_request(optional=True)
-    except Exception:
+    # Ignoriamo solo errori JWT (a rispondere 401 penserà il decoratore della rotta protetta)
+    except (JWTExtendedException, PyJWTError, ValueError, TypeError):
         return None
 
     if jwt_data:
@@ -1129,7 +1134,7 @@ def get_audit_logs():
             page=page, per_page=per_page, error_out=False
         )
         return jsonify({
-            "items": [_serialize_log(l) for l in pagination.items],
+            "items": [_serialize_log(log) for log in pagination.items],
             "page": pagination.page,
             "per_page": pagination.per_page,
             "total": pagination.total,
@@ -1138,8 +1143,7 @@ def get_audit_logs():
 
     # Ordine per timestamp e ID decrescenti per mostrare sempre l'operazione più recente per prima
     logs = query.order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).limit(100).all()
-    logs = query.order_by(AuditLog.timestamp.desc()).limit(100).all()
-    return jsonify([_serialize_log(l) for l in logs]), 200
+    return jsonify([_serialize_log(log) for log in logs]), 200
 
 
 # =====================================================================
@@ -1164,8 +1168,9 @@ def import_assets():
     if file_size > 5 * 1024 * 1024:
         return jsonify({"error": "Il file supera la dimensione massima di 5MB."}), 413
 
+    # Controlla in un'unica chiamata che l'estensione del file rientri nei formati ammessi
     filename = file.filename.lower()
-    if not (filename.endswith('.xlsx') or filename.endswith('.csv') or filename.endswith('.ods')):
+    if not filename.endswith(('.xlsx', '.csv', '.ods')):
         return jsonify({"error": "Formati supportati: .xlsx, .csv, .ods"}), 400
 
     try:
@@ -1257,9 +1262,10 @@ def import_assets():
 
         return jsonify({"message": f"Importati {righe_importate} dispositivi.", "errori": errori}), 200
 
-    except Exception as e:
+    # Catch di sicurezza per fare rollback su qualsiasi errore imprevisto dei parser Excel/CSV/ODS
+    except Exception as e:  # noqa: BLE001
         db.session.rollback()
-        return jsonify({"error": f"Errore durante l'importazione: {str(e)}"}), 500
+        return jsonify({"error": f"Errore durante l'importazione: {e!s}"}), 500
 
 
 @api_bp.route('/assets/export', methods=['GET'])
