@@ -6,6 +6,7 @@ env/
 
 # Variabili d'ambiente (NO file env reale con dati sensibili)
 .env
+.venv/
 
 # Configurazione editor
 .vscode/
@@ -13,3 +14,6 @@ env/
 
 # Dati databese in locale su Docker
 mysql_data/
+
+# Backup locali del database (non vanno mai caricati su GitHub)
+backups/
