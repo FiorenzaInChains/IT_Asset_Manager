@@ -1,0 +1,23 @@
+# File e cartelle da escludere dal contesto di build Docker (sicurezza e velocità)
+.git/
+.github/
+.vscode/
+.idea/
+
+# Segreti e variabili locali (solo .env.example può essere incluso se necessario)
+.env
+.env.*
+!.env.example
+
+# Virtual environment, dati database e dump locali
+venv/
+.venv/
+env/
+mysql_data/
+backups/
+
+# Cache Python, pytest e ruff
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
