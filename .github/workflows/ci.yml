@@ -1,3 +1,4 @@
+# Workflow GitHub Actions per controllo qualità (lint), test su MySQL e build Docker
 name: Nexus CI
 
 on:
@@ -7,9 +8,11 @@ on:
     branches: [ "main" ]
 
 jobs:
+  # Job 1: linting Python, migrazioni database, seed e suite pytest
   lint-and-test:
     runs-on: ubuntu-latest
 
+    # Avvia un container MySQL temporaneo per eseguire i test contro un DB reale
     services:
       mysql:
         image: mysql:8.0
@@ -25,25 +28,29 @@ jobs:
           --health-retries=3
 
     steps:
+    # Scarica il codice del repository
     - uses: actions/checkout@v4
 
+    # Imposta Python 3.13 (allineato al Dockerfile)
     - name: Set up Python 3.13
       uses: actions/setup-python@v5
       with:
         python-version: '3.13'
 
+    # Installa dipendenze di produzione e di sviluppo/test (inclusi pytest e ruff)
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
         pip install -r backend/requirements.txt
         pip install -r backend/requirements-dev.txt
 
-    # Controllo statico e qualità del codice Python (escludiamo le migrazioni generate da Alembic)
+    # Controllo statico e qualità del codice Python dentro backend/ (escludendo le migrazioni Alembic)
     - name: Lint backend with Ruff
       run: |
-        ruff check backend --exclude backend/migrations
+        cd backend
+        ruff check . --exclude migrations
 
-    # Applica tutte le migrazioni Alembic e popola gli utenti iniziali
+    # Applica tutte le migrazioni Alembic e popola gli utenti iniziali di test
     - name: Run migrations and seed
       env:
         MYSQL_USER: root
@@ -56,7 +63,7 @@ jobs:
         flask db upgrade
         python seed.py
 
-    # Esegue tutta la suite pytest contro MySQL reale
+    # Esegue tutta la suite pytest con rate limiting disabilitato per evitare falsi blocchi 429
     - name: Run tests
       env:
         MYSQL_USER: root
@@ -69,12 +76,13 @@ jobs:
         cd backend
         pytest test_api.py -v
 
-  # Verifica che il Dockerfile del backend compili correttamente dopo lint e test
+  # Job 2: verifica che il Dockerfile del backend compili correttamente dopo lint e test
   docker-build:
     needs: lint-and-test
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
 
+    # Costruisce l'immagine Docker del backend associandola al commit corrente
     - name: Build backend Docker image
       run: docker build -t nexus-backend:${{ github.sha }} ./backend
