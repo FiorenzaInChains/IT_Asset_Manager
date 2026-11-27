@@ -1,0 +1,231 @@
+# =====================================================================
+# NEXUS - COLLEZIONE CHIAMATE API REST (VSCode REST Client)
+# =====================================================================
+# Istruzioni:
+# 1. Installa l'estensione VSCode "REST Client" (humao.rest-client).
+# 2. Cambia @baseUrl qui sotto per testare Docker Compose o MicroK8s HTTPS.
+# 3. Clicca su "Send Request" sopra ogni chiamata in sequenza.
+
+@baseUrl = http://localhost:5000
+# Per testare sull'Ingress HTTPS di MicroK8s, commenta la riga sopra e decommenta questa:
+# @baseUrl = https://nexus.local
+
+# Variabili di lavoro (aggiornale se cambi ambiente o password admin)
+@adminUser = admin
+@adminPass = admin
+@newAdminPass = AdminSicura!2026
+@testEmpPass = Dipendente!2026
+
+
+# =====================================================================
+# 0. HEALTHCHECK (verifica Flask + MySQL)
+# =====================================================================
+
+### Verifica stato applicazione e database
+GET {{baseUrl}}/health
+
+
+# =====================================================================
+# 1. LOGIN ADMIN & CAMBIO PASSWORD OBBLIGATORIO AL PRIMO ACCESSO
+# =====================================================================
+
+### Login Admin (cattura automaticamente access_token e refresh_token)
+# @name loginAdmin
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{
+  "username": "{{adminUser}}",
+  "password": "{{adminPass}}"
+}
+
+### Salva i token dalla risposta precedente (se loginAdmin ha restituito must_change_password=true)
+@adminTokenTemp = {{loginAdmin.response.body.access_token}}
+
+### Cambio password iniziale obbligatorio Admin (esegui se must_change_password=true)
+# @name changeAdminPass
+POST {{baseUrl}}/auth/change-password
+Authorization: Bearer {{adminTokenTemp}}
+Content-Type: application/json
+
+{
+  "current_password": "{{adminPass}}",
+  "new_password": "{{newAdminPass}}"
+}
+
+### Token Admin attivo (usa questo dopo il cambio password; se avevi già cambiato la password, rifai loginAdmin con newAdminPass)
+@adminToken = {{changeAdminPass.response.body.access_token}}
+@adminRefresh = {{changeAdminPass.response.body.refresh_token}}
+
+
+# =====================================================================
+# 2. GESTIONE UTENTI & ATTIVAZIONE DIPENDENTE
+# =====================================================================
+
+### Lista utenti (con conteggio dispositivi reale e filtri opzionali)
+GET {{baseUrl}}/users?page=1&per_page=20
+Authorization: Bearer {{adminToken}}
+
+### Crea un nuovo dipendente (genera il codice di attivazione monouso)
+# @name createEmployee
+POST {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "username": "l.bianchi",
+  "email": "l.bianchi@azienda.com",
+  "full_name": "Luca Bianchi",
+  "role": "dipendente"
+}
+
+### Estrae ID utente e codice temporaneo dalla risposta precedente
+@empId = {{createEmployee.response.body.id}}
+@activationCode = {{createEmployee.response.body.activation_code}}
+
+### Attivazione account da parte del dipendente con il codice ricevuto
+POST {{baseUrl}}/auth/activate
+Content-Type: application/json
+
+{
+  "username": "l.bianchi",
+  "code": "{{activationCode}}",
+  "password": "{{testEmpPass}}"
+}
+
+### Login del dipendente appena attivato
+# @name loginEmployee
+POST {{baseUrl}}/login
+Content-Type: application/json
+
+{
+  "username": "l.bianchi",
+  "password": "{{testEmpPass}}"
+}
+
+@empToken = {{loginEmployee.response.body.access_token}}
+@empRefresh = {{loginEmployee.response.body.refresh_token}}
+
+### Rinnovo token del dipendente (Refresh Token Rotation)
+# @name refreshEmployee
+POST {{baseUrl}}/auth/refresh
+Authorization: Bearer {{empRefresh}}
+
+
+# =====================================================================
+# 3. GESTIONE DISPOSITIVI (ASSETS) & SERIALI MANCANTI
+# =====================================================================
+
+### Dipendente censisce un dispositivo CON seriale (assegnato automaticamente a sé stesso)
+# @name createAssetWithSerial
+POST {{baseUrl}}/assets
+Authorization: Bearer {{empToken}}
+Content-Type: application/json
+
+{
+  "name": "Monitor Ufficio",
+  "asset_type": "Monitor",
+  "brand": "Dell",
+  "model": "UltraSharp U2723QE",
+  "serial_number": "SN-DELL-2723-001",
+  "status": "In uso"
+}
+
+### Dipendente censisce un dispositivo SENZA seriale (stato "Da verificare" + notifica Admin)
+# @name createAssetMissingSerial
+POST {{baseUrl}}/assets
+Authorization: Bearer {{empToken}}
+Content-Type: application/json
+
+{
+  "name": "Laptop Aziendale",
+  "asset_type": "Notebook",
+  "brand": "Lenovo",
+  "model": "ThinkPad T14",
+  "serial_missing": true
+}
+
+@missingAssetId = {{createAssetMissingSerial.response.body.id}}
+
+### Dipendente vede SOLO i propri dispositivi (con filtro e paginazione)
+GET {{baseUrl}}/assets?page=1&per_page=10
+Authorization: Bearer {{empToken}}
+
+### Admin cerca in tutto l'inventario globale
+GET {{baseUrl}}/assets?q=ThinkPad&status=Da+verificare
+Authorization: Bearer {{adminToken}}
+
+### Admin visualizza dettaglio di un singolo dispositivo
+GET {{baseUrl}}/assets/{{missingAssetId}}
+Authorization: Bearer {{adminToken}}
+
+### Admin visualizza tutti i dispositivi assegnati a uno specifico utente
+GET {{baseUrl}}/users/{{empId}}/assets
+Authorization: Bearer {{adminToken}}
+
+
+# =====================================================================
+# 4. NOTIFICHE ADMIN & RISOLUZIONE SERIALE
+# =====================================================================
+
+### Admin legge le notifiche aperte (ordinate dalla più recente)
+# @name getOpenNotifications
+GET {{baseUrl}}/notifications?status=aperta
+Authorization: Bearer {{adminToken}}
+
+@firstNotifId = {{getOpenNotifications.response.body[0].id}}
+
+### Admin risolve la notifica inserendo direttamente il seriale del dispositivo
+PUT {{baseUrl}}/notifications/{{firstNotifId}}/resolve
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "action": "approvata",
+  "serial_number": "SN-LENOVO-T14-999"
+}
+
+
+# =====================================================================
+# 5. RIASSEGNAZIONE, EXPORT, AUDIT LOG & CHIUSURA CICLO UTENTE
+# =====================================================================
+
+### Admin riassegna il dispositivo a mario (crea record REASSIGN_ASSET in AuditLog)
+PUT {{baseUrl}}/assets/{{missingAssetId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "assigned_to": "mario",
+  "serial_number": "SN-LENOVO-T14-999",
+  "status": "In uso"
+}
+
+### Admin consulta gli Audit Log (con paginazione e dettaglio before/after)
+GET {{baseUrl}}/audit-logs?page=1&per_page=15
+Authorization: Bearer {{adminToken}}
+
+### Admin esporta l'inventario (formati: xlsx, ods, csv, pdf)
+GET {{baseUrl}}/assets/export?format=csv
+Authorization: Bearer {{adminToken}}
+
+### Admin elimina il dispositivo creato per test
+DELETE {{baseUrl}}/assets/{{missingAssetId}}
+Authorization: Bearer {{adminToken}}
+
+### Admin forza il reset password del dipendente (revoca immediata di tutti i suoi token)
+POST {{baseUrl}}/users/{{empId}}/reset
+Authorization: Bearer {{adminToken}}
+
+### Admin disattiva logicamente l'utente (spostando eventuali beni in magazzino con unassign_assets)
+PATCH {{baseUrl}}/users/{{empId}}/deactivate
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "unassign_assets": true
+}
+
+### Logout lato server (revoca sessione e refresh token attivi)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{adminToken}}
