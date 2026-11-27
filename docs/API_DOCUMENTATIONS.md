@@ -448,6 +448,27 @@ Scarica l'intero inventario nel formato scelto (`xlsx` predefinito; `csv` con BO
 
 ---
 
+## 7. Healthcheck *(pubblico — per Docker / Kubernetes)*
+
+### `GET /health`
+Verifica che il server Flask/Gunicorn risponda e che la connessione a MySQL sia attiva (`SELECT 1`). Utilizzato dalle `readinessProbe` e `livenessProbe` di MicroK8s.
+
+- **Risposta `200 OK`**:
+  ```json
+  {
+    "status": "ok",
+    "database": "connected"
+  }
+  ```
+- **Risposta `503 Service Unavailable`**:
+  ```json
+  {
+    "status": "error",
+    "database": "<dettaglio errore>"
+  }
+
+---
+
 ## 📌 Note operative per l'integrazione Frontend (`main.js` / `pagina_iniziale.html`)
 
 Riepilogo rapido dei punti chiave da allineare lato client:
