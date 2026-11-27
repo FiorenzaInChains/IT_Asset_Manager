@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from flask import Flask, redirect, render_template, url_for
 from flask_migrate import Migrate
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from database import db
 from extensions import limiter
@@ -26,6 +27,10 @@ def create_app():
         static_folder=static_dir,
         static_url_path=''
     )
+    # Se l'app gira dietro un reverse proxy / Ingress HTTPS (es. MicroK8s NGINX),
+    # legge l'IP reale del client da X-Forwarded-For (mantenuto disattivo in locale senza proxy)
+    if os.getenv('TRUST_PROXY', 'false').lower() == 'true':
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
     # Configurazione Database
     db_user = os.getenv('MYSQL_USER', 'root')
