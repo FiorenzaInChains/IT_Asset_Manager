@@ -1,6 +1,8 @@
 # backend/models.py
 from datetime import UTC, datetime
 
+from sqlalchemy import event
+
 from database import db
 
 
@@ -279,3 +281,18 @@ class AuditLog(db.Model):
 
     def __repr__(self):
         return f'<AuditLog {self.action} by {self.actor_user_id}>'
+    
+# =====================================================================
+# PROTEZIONE IMMUTABILITÀ AUDIT LOG (Specifiche sezione 8)
+# =====================================================================
+
+@event.listens_for(AuditLog, 'before_update')
+def _prevent_audit_log_update(mapper, connection, target):
+    # Impedisce a livello applicativo/ORM di alterare un record storico di AuditLog
+    raise ValueError("I record di AuditLog sono immutabili e non possono essere modificati.")
+
+
+@event.listens_for(AuditLog, 'before_delete')
+def _prevent_audit_log_delete(mapper, connection, target):
+    # Impedisce a livello applicativo/ORM di eliminare un record storico di AuditLog
+    raise ValueError("I record di AuditLog sono immutabili e non possono essere eliminati.")

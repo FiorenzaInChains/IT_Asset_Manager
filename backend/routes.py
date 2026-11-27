@@ -29,7 +29,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, text
 
 # --- IMPORT INTERNI DEL PROGETTO ---
 from database import db
@@ -53,6 +53,9 @@ from security import (
 # Creazione del Blueprint per raggruppare tutte le rotte API
 api_bp = Blueprint('api', __name__)
 
+# Stati ammessi per i dispositivi (coerenti con interfaccia e regole di inventario)
+ALLOWED_ASSET_STATUSES = {'In uso', 'In magazzino', 'In riparazione', 'Dismesso', 'Da verificare'}
+
 
 @api_bp.before_request
 def enforce_password_change():
@@ -64,6 +67,7 @@ def enforce_password_change():
         'api.activate_account',
         'api.change_password_route',
         'api.logout_route',
+        'api.health_check',
     }
     if not request.endpoint or request.endpoint in exempt_endpoints:
         return None
@@ -103,6 +107,18 @@ def _issue_tokens_for_user(user):
     )
     db.session.add(rt_record)
     return access_token, refresh_token
+
+
+# Endpoint leggero di healthcheck per Kubernetes/Docker (verifica risposta Flask e connessione MySQL)
+@api_bp.route('/health', methods=['GET'])
+def health_check():
+    try:
+        # Esegue una query minimale su MySQL per confermare che il database sia raggiungibile
+        db.session.execute(text("SELECT 1"))
+        return jsonify({"status": "ok", "database": "connected"}), 200
+    # Catch intenzionale su healthcheck: qualsiasi errore DB deve restituire 503 Service Unavailable
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"status": "error", "database": f"{e!s}"}), 503
 
 
 # =====================================================================
@@ -806,6 +822,9 @@ def create_asset():
         if Asset.query.filter_by(serial_number=serial).first():
             return jsonify({"error": "Seriale già esistente."}), 409
         stato_iniziale = data.get('status', 'In uso')
+        # Verifica che lo stato iniziale rientri tra i valori ammessi
+        if stato_iniziale not in ALLOWED_ASSET_STATUSES:
+            return jsonify({"error": "Stato dispositivo non valido."}), 400
 
     nuovo_asset = Asset(
         name=data['name'],
@@ -945,6 +964,11 @@ def update_asset(asset_id):
                 status="aperta"
             ))
     else:
+        # Verifica che il nuovo stato rientri tra i valori ammessi
+        new_status = data.get('status', 'In uso')
+        if new_status not in ALLOWED_ASSET_STATUSES:
+            return jsonify({"error": "Stato dispositivo non valido."}), 400
+
         # Controllo duplicati escludendo il dispositivo stesso
         duplicate = Asset.query.filter(
             Asset.serial_number == raw_serial,
@@ -955,7 +979,7 @@ def update_asset(asset_id):
 
         asset.serial_number = raw_serial
         asset.serial_missing = False
-        asset.status = data.get('status', 'In uso')
+        asset.status = new_status
 
         # Risoluzione automatica della notifica aperta quando l'Admin inserisce il seriale
         if role == 'admin':
@@ -1209,6 +1233,11 @@ def import_assets():
 
             if not name or not asset_type or not model:
                 errori.append(f"Riga {index+2} saltata (dati mancanti).")
+                continue
+
+            # Verifica che lo stato letto dal file rientri tra i valori ammessi
+            if status not in ALLOWED_ASSET_STATUSES:
+                errori.append(f"Riga {index+2} saltata (stato non valido: {status}).")
                 continue
 
             if serial:

@@ -801,3 +801,44 @@ class TestRolePermissionsAndEdgeCases:
         l_data = logs_page.get_json()
         assert len(l_data["items"]) <= 5
         assert l_data["total"] >= 1
+        
+    def test_health_check_ok(self, client):
+        # Verifica che /health risponda 200 e confermi la connessione al database
+        resp = client.get(url("/health"))
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["status"] == "ok"
+        assert data["database"] == "connected"
+
+    def test_stato_asset_non_valido_rifiutato(self, client, admin_token):
+        # Verifica che create e update rifiutino con 400 stati fuori dall'elenco ammesso
+        bad_asset = new_asset(status="StatoInventato")
+        assert client.post(url("/assets"), json=bad_asset, headers=auth(admin_token)).status_code == 400
+
+        ok_asset = new_asset()
+        asset_id = client.post(url("/assets"), json=ok_asset, headers=auth(admin_token)).get_json()["id"]
+        assert client.put(
+            url(f"/assets/{asset_id}"),
+            json={**ok_asset, "status": "StatoInventato"},
+            headers=auth(admin_token)
+        ).status_code == 400
+
+    def test_audit_log_immutabile_in_applicazione(self, client, admin_token):
+        # Verifica che SQLAlchemy blocchi qualsiasi tentativo di modifica o cancellazione di AuditLog
+        from database import db
+        from models import AuditLog
+
+        create_user(client, admin_token)
+        with app.app_context():
+            log = AuditLog.query.first()
+            assert log is not None
+
+            log.action = "MANOMESSO"
+            with pytest.raises(ValueError, match="immutabili"):
+                db.session.commit()
+            db.session.rollback()
+
+            db.session.delete(log)
+            with pytest.raises(ValueError, match="immutabili"):
+                db.session.commit()
+            db.session.rollback()

@@ -12,3 +12,5 @@ data:
   FLASK_APP: "app.py"
   # Rate limiting attivo in produzione su /login, /auth/activate, /auth/refresh, /auth/change-password
   RATELIMIT_ENABLED: "true"
+  # Abilita ProxyFix perché dietro all'Ingress NGINX di MicroK8s
+  TRUST_PROXY: "true"
