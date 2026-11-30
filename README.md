@@ -209,6 +209,7 @@ IT_Asset_Manager/
 ├── docs/
 │   ├── API_DOCUMENTATIONS.md  # Specifica completa delle API REST
 │   ├── BACKUP_RESTORE.md      # Guida backup e ripristino MySQL
+    ├── CLOUD_ARCHITETCURE.md  # Guida al deploy su Cloude (AWS)
 │   └── requests.http          # Collezione chiamate API (VSCode REST Client)
 ├── .dockerignore
 ├── .env.example
