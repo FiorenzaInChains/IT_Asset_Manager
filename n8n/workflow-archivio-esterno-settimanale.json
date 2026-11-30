@@ -1,0 +1,359 @@
+{
+  "name": "Nexus - Archivio Esterno Incrementale Audit Log",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# Nexus - Archivio Esterno Incrementale Audit Log\nEsporta periodicamente i nuovi record di `AuditLog` senza duplicati (memorizza l'ultimo `id` esportato) salvando file `.jsonl` immutabili nel volume persistente `/home/node/.n8n/`.\n\n**Setup prima del test:** apri **Login API Nexus** e inserisci la password reale di `admin` (mai committarla su Git).",
+        "height": 180,
+        "width": 1920,
+        "color": 5
+      },
+      "id": "24b878ed-649b-45fd-9ef0-0b0207961e97",
+      "name": "Sticky Note - Panoramica e Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger\nAvvio manuale per test oppure archiviazione notturna alle 02:00.",
+        "height": 500,
+        "width": 320,
+        "color": 7
+      },
+      "id": "97a352db-4373-467d-b7b7-2faa5579bd29",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Raccolta Audit Log (API Nexus)\nLogin JWT su `http://web:5000` e lettura ultimi 100 eventi via `GET /audit-logs?page=1&per_page=100`.",
+        "height": 500,
+        "width": 500,
+        "color": 4
+      },
+      "id": "17cb5a70-fa09-4696-ab77-c317153c3a25",
+      "name": "Sticky Note - Lettura Audit",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        368,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Filtro Incrementale e Salvataggio Immutabile\nFiltra solo `id > last_exported_id`, converte in file `.jsonl` datato e salva su `/home/node/.n8n/`. Webhook esterno opzionale disabilitato di default.",
+        "height": 500,
+        "width": 1020,
+        "color": 6
+      },
+      "id": "04b175d6-7569-4818-9eac-c67509fcd974",
+      "name": "Sticky Note - Archiviazione",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        912,
+        224
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f1c86206-3826-4df0-83fa-60a92f181892",
+      "name": "Avvio Manuale (Test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        112,
+        384
+      ],
+      "notes": "Avvia l'archiviazione manuale dei nuovi Audit Log."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 2
+            }
+          ]
+        }
+      },
+      "id": "39cf48d9-3578-4e57-8f3c-3909dad18fb4",
+      "name": "Ogni Giorno alle 02:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        560
+      ],
+      "notes": "Esegue l'archiviazione automatica ogni notte alle 02:00."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://web:5000/login",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"username\": \"admin\",\n  \"password\": \"SOSTITUISCI_CON_PASSWORD_ADMIN\"\n}",
+        "options": {}
+      },
+      "id": "26ad9e15-fd5d-4d1d-971e-38e0dde02226",
+      "name": "Login API Nexus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        432,
+        464
+      ],
+      "notes": "Autenticazione JWT come admin sull'API interna http://web:5000/login."
+    },
+    {
+      "parameters": {
+        "url": "http://web:5000/audit-logs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "per_page",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Login API Nexus').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "175c4406-2a1c-45de-b4c9-bdc28b849b1e",
+      "name": "Leggi Ultimi Audit Log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        464
+      ],
+      "alwaysOutputData": true,
+      "notes": "Legge fino a 100 record recenti in formato paginato."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recupera lo static data persistente di n8n per ricordare l'ultimo ID già archiviato\nconst staticData = $getWorkflowStaticData('global');\nconst lastExportedId = Number(staticData.last_exported_id || 0);\n\n// Supporta sia la risposta paginata ({ items: [...] }) sia un array diretto\nconst firstJson = $('Leggi Ultimi Audit Log').first()?.json || {};\nconst rawLogs = Array.isArray(firstJson.items)\n  ? firstJson.items\n  : $('Leggi Ultimi Audit Log').all().map((i) => i.json).filter((l) => l && l.id !== undefined);\n\n// Mantiene solo i nuovi log in ordine cronologico crescente (id ascendente)\nconst newLogs = rawLogs\n  .filter((log) => Number(log.id) > lastExportedId)\n  .sort((a, b) => Number(a.id) - Number(b.id));\n\nif (newLogs.length === 0) {\n  return [\n    {\n      json: {\n        has_new_logs: false,\n        exported_count: 0,\n        last_exported_id: lastExportedId\n      }\n    }\n  ];\n}\n\nconst newLastId = Number(newLogs[newLogs.length - 1].id);\nstaticData.last_exported_id = newLastId;\n\nconst stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15).replace(/(\\d{8})(\\d{6})/, '$1_$2');\nconst fileName = `audit_archive_${stamp}.jsonl`;\nconst jsonlContent = newLogs.map((l) => JSON.stringify(l)).join('\\n') + '\\n';\n\nreturn [\n  {\n    json: {\n      has_new_logs: true,\n      exported_count: newLogs.length,\n      previous_exported_id: lastExportedId,\n      last_exported_id: newLastId,\n      file_name: fileName,\n      jsonl_content: jsonlContent,\n      logs: newLogs\n    }\n  }\n];"
+      },
+      "id": "34e4adad-ac1d-45b4-8afd-9ec64531da6a",
+      "name": "Filtra Nuovi Log (Incrementale)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        464
+      ],
+      "notes": "Estrae solo i log con id > last_exported_id e prepara il contenuto JSON Lines."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-new-logs",
+              "leftValue": "={{ $json.has_new_logs }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "39ba3429-a473-4aa1-a311-802fe029ed39",
+      "name": "Ci Sono Nuovi Log?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        464
+      ],
+      "notes": "Scrive il file solo se esistono nuovi eventi da archiviare."
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "jsonl_content",
+        "options": {
+          "encoding": "utf8",
+          "fileName": "={{ $json.file_name }}"
+        }
+      },
+      "id": "0a15c686-8474-41b3-8c28-77f84a425cf6",
+      "name": "Converti in File JSONL",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        432
+      ],
+      "notes": "Trasforma la stringa jsonl_content in file binario pronto per il salvataggio su disco."
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/home/node/.n8n/{{ $('Filtra Nuovi Log (Incrementale)').item.json.file_name }}",
+        "options": {}
+      },
+      "id": "ac8b39d3-5b5c-4901-a713-60151baeec31",
+      "name": "Salva Archivio su Volume n8n",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        432
+      ],
+      "notes": "Salva il lotto incrementale nel volume persistente n8n_data (nessun problema di permessi)."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://siem-o-collector.esempio.local/audit-webhook",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ exported_count: $('Filtra Nuovi Log (Incrementale)').item.json.exported_count, logs: $('Filtra Nuovi Log (Incrementale)').item.json.logs }) }}",
+        "options": {}
+      },
+      "id": "58802b26-9ca8-44b5-93f4-df6d4e334cbb",
+      "name": "Invia a Collector Esterno (Opzionale)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        592
+      ],
+      "disabled": true,
+      "notes": "Opzionale e disabilitato di default: abilitalo se vuoi inoltrare i log anche verso un servizio esterno."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Avvio Manuale (Test)": {
+      "main": [
+        [
+          {
+            "node": "Login API Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ogni Giorno alle 02:00": {
+      "main": [
+        [
+          {
+            "node": "Login API Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login API Nexus": {
+      "main": [
+        [
+          {
+            "node": "Leggi Ultimi Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi Ultimi Audit Log": {
+      "main": [
+        [
+          {
+            "node": "Filtra Nuovi Log (Incrementale)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtra Nuovi Log (Incrementale)": {
+      "main": [
+        [
+          {
+            "node": "Ci Sono Nuovi Log?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ci Sono Nuovi Log?": {
+      "main": [
+        [
+          {
+            "node": "Converti in File JSONL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Converti in File JSONL": {
+      "main": [
+        [
+          {
+            "node": "Salva Archivio su Volume n8n",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Invia a Collector Esterno (Opzionale)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "57abb750-459d-4924-91c4-0e99a0cd746c",
+  "meta": {
+    "instanceId": "68bb653ebc0c7273a3cff2912a09b7582c0e837eace9f4444a63ea0de76d17e7"
+  },
+  "nodeGroups": [],
+  "id": "e5qH1inGkeBEA9LB",
+  "tags": []
+} 
