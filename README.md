@@ -13,6 +13,7 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
 * **Frontend**: HTML5, CSS3, JavaScript (Vanilla)
 * **Sicurezza**: Autenticazione JWT (access token a breve scadenza + refresh token revocabili con rotation), hashing Argon2id, policy robustezza password, rate limiting su auth (`Flask-Limiter`)
 * **Reportistica & Import/Export**: Pandas, OpenPyXL, ODFpy e ReportLab (`.xlsx`, `.ods`, `.csv`, `.pdf`)
+* **Automazioni**: n8n (monitoraggio notifiche/dispositivi fermi, report settimanali Excel, archiviazione incrementale Audit Log)
 * **Infrastruttura & CI/CD**: Docker, Docker Compose, Kubernetes (MicroK8s), GitHub Actions (`ruff` + `pytest` + build immagine Docker)
 
 ---
@@ -65,6 +66,7 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
      * Admin iniziale: `admin` / `admin` *(con cambio password obbligatorio al primo accesso)*
      * Dipendente demo: `mario` / `mario`
    * phpMyAdmin (esposto solo in locale): `http://127.0.0.1:8080`
+   * Automazioni n8n: `http://localhost:5678` *(vedi [`n8n/README.md`](n8n/README.md))*
 
 ---
 
@@ -80,11 +82,24 @@ docker compose exec web ruff check . --exclude migrations
 docker compose exec -e RATELIMIT_ENABLED=false web pytest test_api.py -v
 ```
 
+Per testare manualmente tutti gli endpoint in sequenza da VSCode (estensione *REST Client*), è disponibile la collezione pronta in [`docs/requests.http`](docs/requests.http) (include anche il controllo su `GET /health`).
+
 Su GitHub Actions (`.github/workflows/ci.yml`), ogni push o pull request verso `main` esegue:
 1. Linting con `ruff`
 2. Migrazioni `flask db upgrade` + `seed.py` su servizio MySQL 8.0
 3. Suite `pytest test_api.py -v`
 4. Build dell'immagine Docker di produzione (`backend/Dockerfile`)
+
+---
+
+## 🤖 Automazioni n8n
+
+Nella cartella `n8n/` sono presenti 3 workflow pronti per l'importazione su `nexus_n8n` (con autenticazione JWT verso `http://web:5000`):
+* **`workflow-notifiche-seriali.json`**: monitoraggio notifiche aperte e dispositivi fermi da oltre 7 giorni.
+* **`workflow-report-settimanale.json`**: statistiche settimanali inventario con allegato Excel (`.xlsx`).
+* **`workflow-archivio-audit-log.json`**: archiviazione incrementale su file `.jsonl` degli Audit Log.
+
+Per importazione, regole di sicurezza e test passo passo consulta [`n8n/README.md`](n8n/README.md).
 
 ---
 
@@ -189,10 +204,12 @@ IT_Asset_Manager/
 │   ├── js/main.js             # Logica client
 │   └── templates/pagina_iniziale.html
 ├── k8s/                       # Manifest Kubernetes per MicroK8s
+├── n8n/                       # Workflow n8n e guida importazione/test
 ├── scripts/                   # Script verificati di backup e ripristino MySQL
 ├── docs/
 │   ├── API_DOCUMENTATIONS.md  # Specifica completa delle API REST
-│   └── BACKUP_RESTORE.md      # Guida backup e ripristino MySQL
+│   ├── BACKUP_RESTORE.md      # Guida backup e ripristino MySQL
+│   └── requests.http          # Collezione chiamate API (VSCode REST Client)
 ├── .dockerignore
 ├── .env.example
 ├── .gitignore
