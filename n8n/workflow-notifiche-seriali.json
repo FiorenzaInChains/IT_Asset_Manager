@@ -1,0 +1,349 @@
+{
+  "name": "Nexus - Alert Seriali Mancanti e Dispositivi Fermi",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# Nexus - Alert Seriali Mancanti e Dispositivi Fermi\nControlla notifiche aperte e dispositivi fermi da oltre 7 giorni in stato **Da verificare** o **In riparazione**.\n\n**Setup prima del test:** apri **Login API Nexus** e inserisci la password reale di `admin` (mai committarla su Git). Assicurati che `admin` abbia già effettuato il primo cambio password obbligatorio (`must_change_password = false`).",
+        "height": 180,
+        "width": 1860,
+        "color": 5
+      },
+      "id": "6ee64aa1-0fb0-461f-8703-dcc3c0bec926",
+      "name": "Sticky Note - Panoramica e Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger\nAvvio manuale per test oppure automatico ogni 15 minuti.",
+        "height": 500,
+        "width": 320,
+        "color": 7
+      },
+      "id": "7f369624-26a6-4d65-b750-034e0402fb68",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Autenticazione e Raccolta Dati (API Nexus)\nLogin JWT su `http://web:5000`, lettura notifiche aperte e controllo inventario completo.",
+        "height": 500,
+        "width": 720,
+        "color": 4
+      },
+      "id": "6ae17069-6a9b-469b-aae8-71fc4f089a00",
+      "name": "Sticky Note - API Nexus",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        368,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Analisi Anomalie e Invio Alert\nGenera il riepilogo, filtra con **IF** (`has_alerts = true`) e invia al Webhook opzionale (disabilitato di default).",
+        "height": 500,
+        "width": 740,
+        "color": 6
+      },
+      "id": "4d4fc7ba-bdc9-4f44-9132-79c95ac21ea4",
+      "name": "Sticky Note - Analisi e Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        224
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "41a9979b-6ab9-4fa8-adf5-1a6e157f715b",
+      "name": "Avvio Manuale (Test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        112,
+        368
+      ],
+      "notes": "Avvia il workflow con un clic per test o dimostrazioni."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "5e62f793-10a8-46a8-ab44-179425322ed2",
+      "name": "Controllo Ogni 15 Minuti",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        544
+      ],
+      "notes": "Esegue il controllo automatico ogni 15 minuti."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://web:5000/login",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"username\": \"admin\",\n  \"password\": \"SOSTITUISCI_CON_PASSWORD_ADMIN\"\n}",
+        "options": {}
+      },
+      "id": "75df514f-91f5-44ed-bcdc-09e584feb78a",
+      "name": "Login API Nexus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        416,
+        464
+      ],
+      "notes": "Autenticazione JWT sull'API interna http://web:5000/login (richiede password admin già aggiornata)."
+    },
+    {
+      "parameters": {
+        "url": "http://web:5000/notifications",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "aperta"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Login API Nexus').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4a6309eb-1204-4a95-a899-cab14bccfb01",
+      "name": "Leggi Notifiche Aperte",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        464
+      ],
+      "alwaysOutputData": true,
+      "notes": "Interroga GET /notifications?status=aperta. alwaysOutputData mantiene attivo il flusso anche se ci sono 0 notifiche."
+    },
+    {
+      "parameters": {
+        "url": "http://web:5000/assets",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Login API Nexus').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0b18fad5-1eae-4d45-8b90-d922bcb5790a",
+      "name": "Leggi Tutti i Dispositivi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        464
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "notes": "Interroga GET /assets una sola volta (executeOnce) per verificare dispositivi bloccati in riparazione o da verificare."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Raccoglie notifiche aperte e dispositivi dai nodi precedenti (filtrando eventuali placeholder vuoti)\nconst rawNotifs = $('Leggi Notifiche Aperte').all()\n  .map((item) => item.json)\n  .filter((n) => n && n.id !== undefined);\n\nconst rawAssets = $('Leggi Tutti i Dispositivi').all()\n  .map((item) => item.json)\n  .filter((a) => a && a.id !== undefined);\n\n// Soglia di 7 giorni per segnalare dispositivi bloccati in stati anomali/di attesa\nconst STALE_DAYS = 7;\nconst nowMs = Date.now();\nconst staleThresholdMs = STALE_DAYS * 24 * 60 * 60 * 1000;\n\nconst staleAssets = rawAssets.filter((a) => {\n  if (a.status !== 'Da verificare' && a.status !== 'In riparazione') {\n    return false;\n  }\n  const refDate = a.updated_at || a.created_at;\n  if (!refDate) return false;\n  const parsed = Date.parse(refDate.endsWith('Z') ? refDate : `${refDate}Z`);\n  return !Number.isNaN(parsed) && (nowMs - parsed) >= staleThresholdMs;\n});\n\nconst lines = [];\n\nif (rawNotifs.length > 0) {\n  lines.push(`Notifiche aperte (${rawNotifs.length}):`);\n  for (const n of rawNotifs) {\n    const assetLabel = n.asset_name || `Asset #${n.asset_id}`;\n    const author = n.created_by || 'sconosciuto';\n    lines.push(`- [Notifica #${n.id}] ${assetLabel} (da: ${author}) -> ${n.message}`);\n  }\n}\n\nif (staleAssets.length > 0) {\n  lines.push(`Dispositivi fermi da oltre ${STALE_DAYS} giorni (${staleAssets.length}):`);\n  for (const a of staleAssets) {\n    const owner = a.assigned_to || 'Magazzino';\n    lines.push(`- [Asset #${a.id}] ${a.name} (${a.status}, assegnato a: ${owner})`);\n  }\n}\n\nconst hasAlerts = rawNotifs.length > 0 || staleAssets.length > 0;\nconst alertMessage = hasAlerts\n  ? `Nexus Alert:\\n${lines.join('\\n')}`\n  : 'Nessuna notifica aperta e nessun dispositivo fermo oltre soglia.';\n\nreturn [\n  {\n    json: {\n      has_alerts: hasAlerts,\n      open_notifications_count: rawNotifs.length,\n      stale_assets_count: staleAssets.length,\n      alert_message: alertMessage,\n      open_notifications: rawNotifs,\n      stale_assets: staleAssets\n    }\n  }\n];"
+      },
+      "id": "bd37785a-4c93-4823-905a-c31561583a07",
+      "name": "Analizza Notifiche e Anomalie",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        464
+      ],
+      "notes": "Aggrega notifiche aperte + dispositivi fermi da oltre 7 giorni e prepara il testo dell'avviso."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-alerts",
+              "leftValue": "={{ $json.has_alerts }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0a283f13-397b-421a-824c-cfb36f24b0ad",
+      "name": "Ci Sono Avvisi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1408,
+        464
+      ],
+      "notes": "Inoltra verso il Webhook solo quando has_alerts è true."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/INSERISCI/IL_TUO/WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.alert_message }) }}",
+        "options": {}
+      },
+      "id": "42fe1ac3-0e84-40eb-9c56-bdf7cc0c26cf",
+      "name": "Invia a Slack/Teams (Opzionale)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1664,
+        432
+      ],
+      "disabled": true,
+      "notes": "Disabilitato di default per non generare errori senza webhook reale: incolla il tuo URL Webhook e abilita il nodo."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Avvio Manuale (Test)": {
+      "main": [
+        [
+          {
+            "node": "Login API Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Controllo Ogni 15 Minuti": {
+      "main": [
+        [
+          {
+            "node": "Login API Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login API Nexus": {
+      "main": [
+        [
+          {
+            "node": "Leggi Notifiche Aperte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi Notifiche Aperte": {
+      "main": [
+        [
+          {
+            "node": "Leggi Tutti i Dispositivi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi Tutti i Dispositivi": {
+      "main": [
+        [
+          {
+            "node": "Analizza Notifiche e Anomalie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizza Notifiche e Anomalie": {
+      "main": [
+        [
+          {
+            "node": "Ci Sono Avvisi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ci Sono Avvisi?": {
+      "main": [
+        [
+          {
+            "node": "Invia a Slack/Teams (Opzionale)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "526484ca-8246-4bc5-8350-da9ec0a1f599",
+  "meta": {
+    "instanceId": "453c3b0af724a14338eb0392560441d7e5d531c9c0b6b30edc4d0ce76e61b81b"
+  },
+  "nodeGroups": [],
+  "id": "2kTnP65Xxf0IP9jS",
+  "tags": [
+    {
+      "updatedAt": "2026-11-27T14:01:10.067Z",
+      "createdAt": "2026-11-27T14:01:10.067Z",
+      "id": "vZi9wX4bxYraKzXA",
+      "name": "nexus"
+    }
+  ]
+}
