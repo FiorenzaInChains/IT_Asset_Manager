@@ -1,0 +1,308 @@
+{
+  "name": "Nexus - Report Settimanale Inventario",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# Nexus - Report Settimanale Inventario\nCalcola le statistiche aggiornate per stato/categoria e scarica il file Excel ufficiale da inviare agli amministratori.\n\n**Setup prima del test:** apri **Login API Nexus** e inserisci la password reale di `admin` (mai committarla su Git). Per inviare davvero l'email abilita il nodo finale e collega le tue credenziali SMTP.",
+        "height": 180,
+        "width": 1680,
+        "color": 5
+      },
+      "id": "8f04eeeb-33ca-4db4-a1aa-5c772f522a14",
+      "name": "Sticky Note - Panoramica e Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger\nAvvio manuale per test oppure automatico ogni lunedì alle 08:30.",
+        "height": 500,
+        "width": 320,
+        "color": 7
+      },
+      "id": "1f40db1f-cb73-4158-b1fa-fcfce24df567",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Raccolta Dati ed Export Excel\nLogin JWT su `http://web:5000`, lettura dispositivi (`GET /assets`) e download `.xlsx` (`GET /assets/export?format=xlsx`).",
+        "height": 500,
+        "width": 720,
+        "color": 4
+      },
+      "id": "3e0cff9a-55c6-410a-bcab-f915323e96c4",
+      "name": "Sticky Note - API ed Export",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        368,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Composizione Report e Invio Email\nCalcola i totali mantenendo allegato il file `.xlsx`. Il nodo Email è disabilitato di default finché non configuri SMTP.",
+        "height": 500,
+        "width": 560,
+        "color": 6
+      },
+      "id": "82909125-3b35-4982-9d1a-a0e824de700f",
+      "name": "Sticky Note - Report ed Email",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        224
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f9433345-6259-4ea9-948b-b9bebac64a4e",
+      "name": "Avvio Manuale (Test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        112,
+        384
+      ],
+      "notes": "Avvia il report settimanale con un clic per test o dimostrazioni."
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "7ecd8c9b-86ee-40ad-9fa4-201f1b87e477",
+      "name": "Ogni Lunedì alle 08:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        112,
+        560
+      ],
+      "notes": "Schedulazione settimanale ogni lunedì mattina alle 08:30."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://web:5000/login",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"username\": \"admin\",\n  \"password\": \"SOSTITUISCI_CON_PASSWORD_ADMIN\"\n}",
+        "options": {}
+      },
+      "id": "ff38078d-04f2-4c1d-9895-11f998e215ed",
+      "name": "Login API Nexus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        432,
+        464
+      ],
+      "notes": "Autenticazione JWT come admin sull'API interna http://web:5000/login."
+    },
+    {
+      "parameters": {
+        "url": "http://web:5000/assets",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Login API Nexus').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5922cb1d-bb31-4691-a7f0-c3751592e52a",
+      "name": "Leggi Inventario Dispositivi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        464
+      ],
+      "alwaysOutputData": true,
+      "notes": "Legge l'inventario completo per calcolare statistiche per stato e categoria."
+    },
+    {
+      "parameters": {
+        "url": "http://web:5000/assets/export",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "xlsx"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Login API Nexus').first().json.access_token }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "ab5f57f7-b0f2-4c2b-8eea-0c16f027e946",
+      "name": "Scarica Export Excel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        464
+      ],
+      "executeOnce": true,
+      "notes": "Scarica una sola volta il file binario inventario_nexus.xlsx nella proprietà 'data'."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Raccoglie tutti i dispositivi letti (ignorando eventuali placeholder vuoti)\nconst assets = $('Leggi Inventario Dispositivi').all()\n  .map((item) => item.json)\n  .filter((a) => a && a.id !== undefined);\n\nconst byStatus = {};\nconst byCategory = {};\nlet missingSerialCount = 0;\n\nfor (const a of assets) {\n  const st = a.status || 'Sconosciuto';\n  byStatus[st] = (byStatus[st] || 0) + 1;\n\n  const cat = a.asset_type || 'Altro';\n  byCategory[cat] = (byCategory[cat] || 0) + 1;\n\n  if (a.serial_missing || !a.serial_number) {\n    missingSerialCount += 1;\n  }\n}\n\nconst today = new Date().toISOString().slice(0, 10);\nconst statusLines = Object.entries(byStatus)\n  .map(([k, v]) => `- ${k}: ${v}`)\n  .join('\\n') || '- Nessun dispositivo';\n\nconst categoryLines = Object.entries(byCategory)\n  .map(([k, v]) => `- ${k}: ${v}`)\n  .join('\\n') || '- Nessuna categoria';\n\nconst reportSubject = `[Nexus] Report Settimanale Inventario (${today}) - Totale: ${assets.length}`;\nconst reportBody = [\n  `Report automatico inventario Nexus del ${today}`,\n  '',\n  `Totale dispositivi censiti: ${assets.length}`,\n  `Dispositivi con seriale mancante: ${missingSerialCount}`,\n  '',\n  'Distribuzione per stato:',\n  statusLines,\n  '',\n  'Distribuzione per categoria:',\n  categoryLines,\n  '',\n  'In allegato trovi il file Excel aggiornato (inventario_nexus.xlsx).'\n].join('\\n');\n\n// Preserva l'allegato binario scaricato dal nodo precedente\nconst exportItem = $('Scarica Export Excel').first();\n\nreturn [\n  {\n    json: {\n      report_date: today,\n      total_assets: assets.length,\n      missing_serial_count: missingSerialCount,\n      by_status: byStatus,\n      by_category: byCategory,\n      report_subject: reportSubject,\n      report_body: reportBody\n    },\n    binary: exportItem && exportItem.binary ? exportItem.binary : {}\n  }\n];"
+      },
+      "id": "803727b4-9c88-48fe-a1ab-c9657e0f508d",
+      "name": "Prepara Riepilogo Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        464
+      ],
+      "notes": "Calcola le statistiche inventario e allega il file Excel scaricato."
+    },
+    {
+      "parameters": {
+        "fromEmail": "nexus-noreply@azienda.com",
+        "toEmail": "admin@azienda.com",
+        "subject": "={{ $json.report_subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.report_body }}",
+        "options": {
+          "attachments": "data"
+        }
+      },
+      "id": "ebeb3f9c-6924-4516-a26b-33661d4014f6",
+      "name": "Invia Email Report (Opzionale)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        464
+      ],
+      "webhookId": "0247b902-8a68-4904-b13e-130473c92938",
+      "disabled": true,
+      "notes": "Disabilitato di default: configura un account SMTP in n8n, aggiorna i destinatari e abilita il nodo."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Avvio Manuale (Test)": {
+      "main": [
+        [
+          {
+            "node": "Login API Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ogni Lunedì alle 08:30": {
+      "main": [
+        [
+          {
+            "node": "Login API Nexus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Login API Nexus": {
+      "main": [
+        [
+          {
+            "node": "Leggi Inventario Dispositivi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi Inventario Dispositivi": {
+      "main": [
+        [
+          {
+            "node": "Scarica Export Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scarica Export Excel": {
+      "main": [
+        [
+          {
+            "node": "Prepara Riepilogo Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara Riepilogo Report": {
+      "main": [
+        [
+          {
+            "node": "Invia Email Report (Opzionale)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f1daae3f-40e7-4c9e-a0e8-102b1b366c59",
+  "meta": {
+    "instanceId": "68bb653ebc0c7273a3cff2912a09b7582c0e837eace9f4444a63ea0de76d17e7"
+  },
+  "nodeGroups": [],
+  "id": "g7GFTlnlm0BTvhxL",
+  "tags": []
+} 
