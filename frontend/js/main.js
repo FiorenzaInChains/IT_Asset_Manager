@@ -1,27 +1,167 @@
 // ====================================================================
-// NEXUS DEVICE HUB - MAIN JAVASCRIPT LOGIC (SYNCED & FULLY INTEGRATED)
+// NEXUS DEVICE HUB - MAIN JAVASCRIPT LOGIC (ALLINEATO A routes.py)
 // ====================================================================
 
 console.log("Nexus JS: Avviato correttamente");
 
-// Helper per le chiamate API con supporto JWT automatico e fallback locale
-async function apiFetch(url, options = {}) {
-    const defaultHeaders = { 'Content-Type': 'application/json' };
-    const token = localStorage.getItem('nexus_token');
-    
-    if (token) {
-        defaultHeaders['Authorization'] = `Bearer ${token}`;
+let refreshPromise = null;
+
+function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getStoredUser() {
+    try {
+        return JSON.parse(localStorage.getItem('nexus_user') || 'null');
+    } catch (e) {
+        return null;
+    }
+}
+
+function formatDateTime(isoStr) {
+    if (!isoStr) return '-';
+    const normalized = /Z|[+-]\d{2}:\d{2}$/.test(isoStr) ? isoStr : `${isoStr}Z`;
+    const date = new Date(normalized);
+    if (Number.isNaN(date.getTime())) return escapeHtml(isoStr);
+    return date.toLocaleString('it-IT');
+}
+
+function getStatusPillClass(status) {
+    switch (status) {
+        case 'In uso':
+            return 'ok';
+        case 'Da verificare':
+        case 'In riparazione':
+            return 'warn';
+        case 'Dismesso':
+            return 'bad';
+        case 'In magazzino':
+        default:
+            return 'none';
+    }
+}
+
+function showBoxMessage(elOrId, text, type = 'info') {
+    const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!el) {
+        if (text && type !== 'info') alert(text);
+        return;
     }
 
-    options.headers = { ...defaultHeaders, ...(options.headers || {}) };
-    
-    try {
-        const response = await fetch(url, options);
-        return response;
-    } catch (err) {
-        console.warn("apiFetch errore di rete, fallback locale attivo:", url);
-        throw err;
+    if (!text) {
+        el.style.display = 'none';
+        el.textContent = '';
+        return;
     }
+
+    const styles = {
+        error: { bg: 'var(--danger-bg)', fg: 'var(--danger-fg)', border: 'var(--danger-fg)' },
+        success: { bg: 'var(--success-bg)', fg: 'var(--success-fg)', border: 'var(--success-fg)' },
+        warn: { bg: 'var(--warn-bg)', fg: 'var(--warn-fg)', border: 'var(--warn-fg)' },
+        info: { bg: 'var(--soft)', fg: '#1F2937', border: 'var(--line)' }
+    };
+    const s = styles[type] || styles.info;
+
+    el.textContent = text;
+    el.style.display = 'block';
+    el.style.background = s.bg;
+    el.style.color = s.fg;
+    el.style.borderColor = s.border;
+}
+
+function clearSession() {
+    localStorage.removeItem('nexus_token');
+    localStorage.removeItem('nexus_refresh_token');
+    localStorage.removeItem('nexus_user');
+    sessionStorage.removeItem('nexus_selected_user');
+    sessionStorage.removeItem('nexus_selected_asset_id');
+}
+
+// Rinnovo automatico JWT tramite refresh_token (token rotation)
+async function refreshAccessToken() {
+    if (refreshPromise) return refreshPromise;
+
+    const refreshToken = localStorage.getItem('nexus_refresh_token');
+    if (!refreshToken) return false;
+
+    refreshPromise = (async () => {
+        try {
+            const res = await fetch('/auth/refresh', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${refreshToken}` }
+            });
+            if (!res.ok) return false;
+
+            const data = await res.json();
+            if (!data.access_token) return false;
+
+            localStorage.setItem('nexus_token', data.access_token);
+            if (data.refresh_token) {
+                localStorage.setItem('nexus_refresh_token', data.refresh_token);
+            }
+            return true;
+        } catch (e) {
+            return false;
+        } finally {
+            refreshPromise = null;
+        }
+    })();
+
+    return refreshPromise;
+}
+
+// Helper per le chiamate API con JWT automatico, supporto FormData e refresh su 401
+async function apiFetch(url, options = {}, isRetry = false) {
+    const isFormData = options.body instanceof FormData;
+    const headers = { ...(options.headers || {}) };
+
+    if (!isFormData && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    const token = localStorage.getItem('nexus_token');
+    if (token && !headers['Authorization']) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, { ...options, headers });
+
+    const isAuthPublic = url.startsWith('/login') || url.startsWith('/auth/activate') || url.startsWith('/auth/refresh');
+    if (response.status === 401 && !isRetry && !isAuthPublic) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+            const retryHeaders = { ...(options.headers || {}) };
+            if (!isFormData && !retryHeaders['Content-Type']) {
+                retryHeaders['Content-Type'] = 'application/json';
+            }
+            retryHeaders['Authorization'] = `Bearer ${localStorage.getItem('nexus_token')}`;
+            return fetch(url, { ...options, headers: retryHeaders });
+        }
+
+        clearSession();
+        window.location.hash = '#login';
+        return response;
+    }
+
+    // Guardia backend enforce_password_change(): 403 con must_change_password=true
+    if (response.status === 403 && !url.startsWith('/auth/change-password')) {
+        const cloned = response.clone();
+        const errData = await cloned.json().catch(() => null);
+        if (errData && errData.must_change_password) {
+            const user = getStoredUser() || {};
+            user.must_change_password = true;
+            localStorage.setItem('nexus_user', JSON.stringify(user));
+            window.location.hash = '#cambio-password';
+        }
+    }
+
+    return response;
 }
 
 // Gestione Dark Mode Persistent
@@ -32,57 +172,69 @@ function toggleDarkMode() {
 }
 window.toggleDarkMode = toggleDarkMode;
 
-// Aggiorna info utente e avatar
+// Aggiorna info utente, avatar e badge notifiche (solo admin)
 function updateUserInfo(userData) {
-    if (!userData) {
-        const saved = localStorage.getItem('nexus_user');
-        if (saved) {
-            try { userData = JSON.parse(saved); } catch(e) {}
-        }
-    }
-    if (userData) {
-        const displayName = userData.full_name || userData.fullname || userData.username || 'ADMIN';
-        const initials = displayName.charAt(0).toUpperCase() + (displayName.charAt(1) ? displayName.charAt(1).toUpperCase() : '');
+    const user = userData || getStoredUser();
+    if (user) {
+        const displayName = user.full_name || user.fullname || user.username || 'Utente';
+        const initials = displayName.substring(0, 2).toUpperCase();
 
         document.querySelectorAll('[data-user-name]').forEach(el => {
             if (el.tagName === 'INPUT') {
-                el.value = userData.username || '';
+                el.value = user.username || '';
             } else {
                 el.textContent = displayName;
             }
         });
-        
+
         document.querySelectorAll('[data-user-avatar]').forEach(el => {
-            el.textContent = initials.length > 1 ? initials.substring(0, 2) : initials;
+            el.textContent = initials;
         });
+
+        if (user.role === 'admin' && !user.must_change_password) {
+            updateNotificationBadges();
+        } else {
+            document.querySelectorAll('.admin-notif-badge').forEach(badge => {
+                badge.textContent = '';
+            });
+        }
     }
-    updateNotificationBadges();
 }
 window.updateUserInfo = updateUserInfo;
 
-// Aggiorna i badge delle notifiche
+// Aggiorna i badge delle notifiche aperte (solo Admin)
 async function updateNotificationBadges() {
+    const user = getStoredUser();
+    if (!user || user.role !== 'admin' || user.must_change_password) return;
+
     let unreadCount = 0;
     try {
-        const res = await apiFetch('/notifications');
+        const res = await apiFetch('/notifications?status=aperta');
         if (res.ok) {
             const notifs = await res.json();
-            unreadCount = Array.isArray(notifs) ? notifs.filter(n => (n.status === 'aperta' || n.status === 'active') && n.status !== 'rifiutata' && n.status !== 'risolta').length : 0;
+            unreadCount = Array.isArray(notifs) ? notifs.length : 0;
         }
     } catch (e) {
-        const localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
-        unreadCount = localNotifs.filter(n => n.status !== 'rifiutata' && n.status !== 'risolta' && n.status !== 'chiusa').length;
+        unreadCount = 0;
     }
 
     document.querySelectorAll('.admin-notif-badge').forEach(badge => {
-        badge.textContent = unreadCount > 0 ? unreadCount : '';
+        badge.textContent = unreadCount > 0 ? String(unreadCount) : '';
     });
 }
 
-// Logout
-function logout() {
-    localStorage.removeItem('nexus_token');
-    localStorage.removeItem('nexus_user');
+// Logout lato server + pulizia locale
+async function logout() {
+    const token = localStorage.getItem('nexus_token') || localStorage.getItem('nexus_refresh_token');
+    if (token) {
+        try {
+            await fetch('/auth/logout', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+        } catch (e) {}
+    }
+    clearSession();
     window.location.hash = '#login';
 }
 window.logout = logout;
@@ -106,10 +258,25 @@ window.addEventListener('click', (e) => {
 // Router dinamico delle viste
 function handleRouting() {
     const hash = window.location.hash || '#login';
-    const user = JSON.parse(localStorage.getItem('nexus_user') || 'null');
+    const user = getStoredUser();
+    const token = localStorage.getItem('nexus_token');
 
-    if (!user && hash !== '#login' && hash !== '#password-dimenticata' && hash !== '#attivazione' && hash !== '#cambio-password') {
+    const publicRoutes = new Set(['#login', '#password-dimenticata', '#attivazione', '#cambio-password']);
+
+    if ((!user || !token) && !publicRoutes.has(hash)) {
         window.location.hash = '#login';
+        return;
+    }
+
+    // Cambio password obbligatorio al primo accesso (Admin e Dipendente)
+    if (user && token && user.must_change_password && hash !== '#cambio-password' && hash !== '#login') {
+        window.location.hash = '#cambio-password';
+        return;
+    }
+
+    // Blocco rotte Admin per utenti non admin
+    if (user && user.role !== 'admin' && hash.startsWith('#admin-')) {
+        window.location.hash = '#dipendente';
         return;
     }
 
@@ -117,20 +284,29 @@ function handleRouting() {
 
     if (hash === '#admin-utenti') {
         loadAdminUsers();
+    } else if (hash === '#admin-utente-dispositivi') {
+        loadAdminUserAssets();
     } else if (hash === '#admin-dispositivi') {
         loadAdminInventory();
         populateAdminDipendentiSelect();
-    } else if (hash === '#dipendente') {
-        loadEmployeeDevices();
+    } else if (hash === '#admin-dispositivo-dettaglio') {
+        loadAdminDeviceDetail();
     } else if (hash === '#admin-notifiche') {
         loadAdminNotifications();
+    } else if (hash === '#admin-audit') {
+        loadAuditLogs();
+    } else if (hash === '#dipendente') {
+        loadEmployeeDevices();
+    } else if (hash === '#richiesta-credenziali') {
+        const reqUser = document.getElementById('req-cred-username');
+        if (reqUser && user) reqUser.value = user.username || '';
     }
 }
 
 window.addEventListener('hashchange', handleRouting);
 
-// Popola la select dei dipendenti
-async function populateAdminDipendentiSelect() {
+// Popola la select dei dipendenti (solo utenti attivi, come richiesto da routes.py)
+async function populateAdminDipendentiSelect(selectedUsername = '') {
     const select = document.getElementById('nd-dipendente');
     if (!select) return;
 
@@ -138,77 +314,260 @@ async function populateAdminDipendentiSelect() {
         const res = await apiFetch('/users');
         if (res.ok) {
             const users = await res.json();
-            select.innerHTML = '<option value="">-- Nessuno (in magazzino) --</option>' + 
-                users.map(u => `<option value="${u.username}">${u.full_name || u.fullname || u.username}</option>`).join('');
-            return;
+            const activeUsers = (Array.isArray(users) ? users : []).filter(u => u.is_active);
+            select.innerHTML = '<option value="">-- Nessuno (in magazzino) --</option>' +
+                activeUsers.map(u => {
+                    const label = escapeHtml(u.full_name || u.username);
+                    const uname = escapeHtml(u.username);
+                    return `<option value="${uname}">${label} (${uname})</option>`;
+                }).join('');
+            select.value = selectedUsername || '';
         }
     } catch (e) {}
-
-    select.innerHTML = '<option value="">-- Nessuno (in magazzino) --</option>' +
-        '<option value="admin">Amministratore di Sistema</option>' +
-        '<option value="mario.rossi">Mario Rossi</option>';
 }
 
-// Caricamento utenti admin
+// Caricamento utenti admin + statistiche + azioni
 async function loadAdminUsers() {
     const tbody = document.getElementById('admin-utenti-list');
     if (!tbody) return;
 
     try {
         const res = await apiFetch('/users');
-        if (!res.ok) throw new Error();
-        const users = await res.json();
-        
-        tbody.innerHTML = users.map(u => `
-            <tr>
-                <td><b>${u.username}</b></td>
-                <td>${u.full_name || u.fullname || '-'}</td>
-                <td><span class="pill ${u.is_active ? 'ok' : 'warn'}">${u.is_active ? 'Attivo' : 'In attesa'}</span></td>
-                <td><span class="pill ok">Sicura</span></td>
-                <td>${u.devices_count || 0} dispositivi</td>
-                <td><a href="#admin-utente-dispositivi" class="btn small sec">Visualizza beni</a></td>
-            </tr>
-        `).join('');
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Impossibile caricare gli utenti');
+        }
+        const data = await res.json();
+        const users = Array.isArray(data) ? data : (data.items || []);
+
+        const totalEl = document.getElementById('stat-total-users');
+        const secureEl = document.getElementById('stat-secure-users');
+        const fixEl = document.getElementById('stat-fix-users');
+        const pendingEl = document.getElementById('stat-pending-users');
+
+        if (totalEl) totalEl.textContent = users.length;
+        if (secureEl) secureEl.textContent = users.filter(u => u.is_active && !u.must_change_password).length;
+        if (fixEl) fixEl.textContent = users.filter(u => u.is_active && u.must_change_password).length;
+        if (pendingEl) pendingEl.textContent = users.filter(u => !u.is_active).length;
+
+        if (users.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nessun utente presente.</td></tr>';
+            return;
+        }
+
+        const currentUser = getStoredUser() || {};
+
+        tbody.innerHTML = users.map(u => {
+            const statusPill = u.is_active
+                ? '<span class="pill ok">Attivo</span>'
+                : '<span class="pill warn">In attesa</span>';
+
+            let securityPill = '<span class="pill ok">Sicura</span>';
+            if (!u.is_active) {
+                securityPill = '<span class="pill none">Da attivare</span>';
+            } else if (u.must_change_password) {
+                securityPill = '<span class="pill warn">Cambio richiesto</span>';
+            }
+
+            const deactivateBtn = (u.is_active && u.username !== currentUser.username)
+                ? `<button type="button" class="btn small" style="background-color:#ef4444; color:#fff;" onclick="deactivateAdminUser(${u.id}, '${escapeHtml(u.username)}', ${u.devices_count || 0})">Disattiva</button>`
+                : '';
+
+            return `
+                <tr>
+                    <td><b>${escapeHtml(u.username)}</b>${u.role === 'admin' ? ' <span class="pill none">admin</span>' : ''}</td>
+                    <td>${escapeHtml(u.full_name || '-')}</td>
+                    <td>${statusPill}</td>
+                    <td>${securityPill}</td>
+                    <td>${u.devices_count || 0} dispositivi</td>
+                    <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn small sec" onclick="viewUserAssets(${u.id}, '${escapeHtml(u.username)}')">Visualizza beni</button>
+                        <button type="button" class="btn small sec" onclick="resetAdminUserPassword(${u.id}, '${escapeHtml(u.username)}')">Reset PWD</button>
+                        ${deactivateBtn}
+                    </td>
+                </tr>
+            `;
+        }).join('');
     } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Impossibile caricare gli utenti dal server.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">${escapeHtml(e.message || 'Impossibile caricare gli utenti dal server.')}</td></tr>`;
     }
 }
 
-// Caricamento inventario admin persistente e sincronizzato
+function viewUserAssets(userId, username) {
+    sessionStorage.setItem('nexus_selected_user', JSON.stringify({ id: userId, username }));
+    window.location.hash = '#admin-utente-dispositivi';
+}
+window.viewUserAssets = viewUserAssets;
+
+async function loadAdminUserAssets() {
+    const tbody = document.getElementById('admin-utente-dispositivi-list');
+    const titleEl = document.getElementById('admin-utente-disp-title');
+    if (!tbody) return;
+
+    let selected = null;
+    try {
+        selected = JSON.parse(sessionStorage.getItem('nexus_selected_user') || 'null');
+    } catch (e) {}
+
+    if (!selected || !selected.id) {
+        if (titleEl) titleEl.textContent = 'Dispositivi utente';
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Seleziona un utente dal pannello Utenti.</td></tr>';
+        return;
+    }
+
+    if (titleEl) titleEl.textContent = `Dispositivi di ${selected.username}`;
+
+    try {
+        const res = await apiFetch(`/users/${selected.id}/assets`);
+        const data = await res.json().catch(() => ([]));
+        if (!res.ok) throw new Error(data.error || 'Errore nel caricamento dispositivi');
+
+        if (!Array.isArray(data) || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nessun dispositivo assegnato a questo utente.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.map(d => `
+            <tr>
+                <td><b>${escapeHtml(d.name)}</b></td>
+                <td>${escapeHtml(d.asset_type)}</td>
+                <td>${escapeHtml(d.model)}</td>
+                <td>${d.serial_number ? escapeHtml(d.serial_number) : '<span class="pill bad">Mancante</span>'}</td>
+                <td><span class="pill ${getStatusPillClass(d.status)}">${escapeHtml(d.status)}</span></td>
+            </tr>
+        `).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+async function resetAdminUserPassword(userId, username) {
+    if (!confirm(`Vuoi azzerare la password di "${username}" e generare un nuovo codice di attivazione?`)) {
+        return;
+    }
+
+    try {
+        const res = await apiFetch(`/users/${userId}/reset`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showBoxMessage('admin-utenti-action-msg', data.error || 'Errore durante il reset password.', 'error');
+            return;
+        }
+
+        showBoxMessage(
+            'admin-utenti-action-msg',
+            `Password azzerata per "${username}". Nuovo codice di attivazione: ${data.activation_code}`,
+            'success'
+        );
+        loadAdminUsers();
+    } catch (e) {
+        showBoxMessage('admin-utenti-action-msg', 'Errore di connessione durante il reset.', 'error');
+    }
+}
+window.resetAdminUserPassword = resetAdminUserPassword;
+
+async function deactivateAdminUser(userId, username, devicesCount) {
+    if (!confirm(`Sei sicuro di voler disattivare l'utente "${username}"?`)) {
+        return;
+    }
+
+    let payload = {};
+    if (devicesCount > 0) {
+        const choice = prompt(
+            `L'utente "${username}" ha ${devicesCount} dispositivi assegnati.\n` +
+            `Inserisci lo username a cui riassegnarli, oppure lascia vuoto e premi OK per spostarli in magazzino:`,
+            ''
+        );
+        if (choice === null) return;
+        const target = choice.trim();
+        payload = target ? { reassign_to: target } : { unassign_assets: true };
+    }
+
+    try {
+        let res = await apiFetch(`/users/${userId}/deactivate`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload)
+        });
+        let data = await res.json().catch(() => ({}));
+
+        if (res.status === 409) {
+            const choice = prompt(
+                `${data.error}\n\nInserisci lo username destinatario oppure lascia vuoto per spostare i beni in magazzino:`,
+                ''
+            );
+            if (choice === null) return;
+            const target = choice.trim();
+            payload = target ? { reassign_to: target } : { unassign_assets: true };
+
+            res = await apiFetch(`/users/${userId}/deactivate`, {
+                method: 'PATCH',
+                body: JSON.stringify(payload)
+            });
+            data = await res.json().catch(() => ({}));
+        }
+
+        if (!res.ok) {
+            showBoxMessage('admin-utenti-action-msg', data.error || 'Errore durante la disattivazione.', 'error');
+            return;
+        }
+
+        showBoxMessage('admin-utenti-action-msg', data.message || `Utente "${username}" disattivato.`, 'success');
+        loadAdminUsers();
+    } catch (e) {
+        showBoxMessage('admin-utenti-action-msg', 'Errore di connessione.', 'error');
+    }
+}
+window.deactivateAdminUser = deactivateAdminUser;
+
+// Caricamento inventario admin da backend (GET /assets)
 async function loadAdminInventory() {
     const tbody = document.getElementById('admin-inventario-list');
     if (!tbody) return;
 
-    let devices = [];
-    const stored = localStorage.getItem('nexus_shared_devices');
+    const q = (document.getElementById('admin-inv-q')?.value || '').trim();
+    const cat = (document.getElementById('admin-inv-cat')?.value || '').trim();
+    const stato = (document.getElementById('admin-inv-stato')?.value || '').trim();
 
-    if (stored !== null) {
-        devices = JSON.parse(stored);
-    } else {
-        devices = [
-            { id: '1', name: 'notebook ufficio 2', asset_type: 'Notebook', model: '1234', serial_number: '12345', status: 'In uso', assigned_to: 'mario' },
-            { id: '2', name: 'Notebook 1', asset_type: 'Notebook', model: '123456', serial_number: '123456', status: 'In uso', assigned_to: 'mario' },
-            { id: '3', name: 'notebook 1', asset_type: 'Notebook', model: '12345', serial_number: '1234567', status: 'In uso', assigned_to: 'mario' }
-        ];
-        localStorage.setItem('nexus_shared_devices', JSON.stringify(devices));
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (cat) params.set('asset_type', cat);
+    if (stato) params.set('status', stato);
+
+    const url = params.toString() ? `/assets?${params.toString()}` : '/assets';
+
+    try {
+        const res = await apiFetch(url);
+        const data = await res.json().catch(() => ([]));
+        if (!res.ok) throw new Error(data.error || 'Impossibile caricare l\'inventario');
+
+        const devices = Array.isArray(data) ? data : (data.items || []);
+        window.currentAdminDevices = devices;
+
+        renderInventoryTable(tbody, devices);
+        updateDashboardStats(devices);
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
     }
-
-    renderInventoryTable(tbody, devices);
-    updateDashboardStats(devices);
 }
 
 function renderInventoryTable(tbody, devices) {
+    if (!devices || devices.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Nessun dispositivo presente.</td></tr>';
+        return;
+    }
+
     tbody.innerHTML = devices.map(d => `
         <tr>
-            <td><b>${d.name}</b></td>
-            <td>${d.asset_type || d.cat || 'Notebook'}</td>
-            <td>${d.model}</td>
-            <td>${d.serial_number || d.serial || '<span class="pill bad">Mancante</span>'}</td>
-            <td><span class="pill ${(d.status || d.stato) === 'In uso' ? 'ok' : 'warn'}">${d.status || d.stato || 'In uso'}</span></td>
-            <td>${d.assigned_to || d.owner || 'mario'}</td>
-            <td style="display: flex; gap: 6px;">
-                <a href="#admin-dispositivo-dettaglio" class="btn small sec">Dettagli</a>
-                <button type="button" class="btn small" style="background-color: #ef4444; color: white;" onclick="deleteAdminDevice('${d.id}')">Elimina</button>
+            <td><b>${escapeHtml(d.name)}</b></td>
+            <td>${escapeHtml(d.asset_type)}</td>
+            <td>${escapeHtml(d.model)}</td>
+            <td>${d.serial_number ? escapeHtml(d.serial_number) : '<span class="pill bad">Mancante</span>'}</td>
+            <td><span class="pill ${getStatusPillClass(d.status)}">${escapeHtml(d.status)}</span></td>
+            <td>${d.assigned_to ? escapeHtml(d.assigned_to) : '<span style="color:var(--text-muted);">In magazzino</span>'}</td>
+            <td style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="btn small sec" onclick="viewAdminDeviceDetail(${d.id})">Dettagli</button>
+                <button type="button" class="btn small sec" onclick="openAdminEditDevice(${d.id})">Modifica</button>
+                <button type="button" class="btn small" style="background-color: #ef4444; color: white;" onclick="deleteAdminDevice(${d.id})">Elimina</button>
             </td>
         </tr>
     `).join('');
@@ -222,62 +581,167 @@ function updateDashboardStats(devices) {
     const invErr = document.getElementById('inv-stat-err');
 
     if (invTot) invTot.textContent = devices.length;
-    if (invUso) invUso.textContent = devices.filter(d => (d.status || d.stato) === 'In uso').length;
-    if (invRip) invRip.textContent = devices.filter(d => (d.status || d.stato) === 'In riparazione').length;
-    if (invErr) invErr.textContent = devices.filter(d => !d.serial_number && !d.serial && !d.serial_missing).length;
+    if (invUso) invUso.textContent = devices.filter(d => d.status === 'In uso').length;
+    if (invRip) invRip.textContent = devices.filter(d => d.status === 'In riparazione').length;
+    if (invErr) invErr.textContent = devices.filter(d => d.serial_missing || !d.serial_number).length;
 }
 
-// Funzione di eliminazione sicura con rimozione immediata e persistente
+function viewAdminDeviceDetail(id) {
+    sessionStorage.setItem('nexus_selected_asset_id', String(id));
+    window.location.hash = '#admin-dispositivo-dettaglio';
+}
+window.viewAdminDeviceDetail = viewAdminDeviceDetail;
+
+async function loadAdminDeviceDetail() {
+    const assetId = sessionStorage.getItem('nexus_selected_asset_id');
+    const setField = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text || '-';
+    };
+
+    if (!assetId) {
+        setField('det-name', 'Seleziona un dispositivo dall\'inventario');
+        return;
+    }
+
+    try {
+        const res = await apiFetch(`/assets/${assetId}`);
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || 'Impossibile caricare il dettaglio');
+
+        setField('det-tag', d.asset_tag || '-');
+        setField('det-name', d.name || '-');
+        setField('det-cat', d.asset_type || '-');
+        setField('det-brand', d.brand || '-');
+        setField('det-status', d.status || '-');
+        setField('det-model', d.model || '-');
+        setField('det-serial', d.serial_number || 'Mancante');
+        setField('det-assigned', d.assigned_to || 'In magazzino');
+    } catch (err) {
+        setField('det-name', err.message);
+    }
+}
+
+async function openAdminEditDevice(id) {
+    const devices = window.currentAdminDevices || [];
+    const d = devices.find(item => Number(item.id) === Number(id));
+    if (!d) return;
+
+    const toggleCheckbox = document.getElementById('toggle-nuovo-disp-css');
+    if (toggleCheckbox) toggleCheckbox.checked = true;
+
+    document.getElementById('nd-id').value = d.id;
+    document.getElementById('nd-name').value = d.name || '';
+    document.getElementById('nd-cat').value = d.asset_type || 'Notebook';
+    const brandInput = document.getElementById('nd-brand');
+    if (brandInput) brandInput.value = d.brand || '';
+    document.getElementById('nd-model').value = d.model || '';
+    document.getElementById('nd-serial').value = d.serial_number || '';
+    document.getElementById('nd-stato').value = d.status || 'In uso';
+
+    await populateAdminDipendentiSelect(d.assigned_to || '');
+
+    const msg = document.getElementById('nuovo-dispositivo-message');
+    if (msg) msg.textContent = '';
+
+    document.getElementById('admin-nuovo-dispositivo-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+window.openAdminEditDevice = openAdminEditDevice;
+
+// Eliminazione dispositivo (DELETE /assets/<id>)
 async function deleteAdminDevice(id) {
     if (!confirm("Sei sicuro di voler eliminare questo dispositivo dall'inventario?")) {
         return;
     }
 
-    let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
-    sharedDevices = sharedDevices.filter(d => String(d.id) !== String(id));
-    localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
-
     try {
-        await apiFetch(`/assets/${id}`, { method: 'DELETE' });
-    } catch (e) {}
-
-    loadAdminInventory();
+        const res = await apiFetch(`/assets/${id}`, { method: 'DELETE' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            alert(data.error || 'Errore durante l\'eliminazione del dispositivo.');
+            return;
+        }
+        loadAdminInventory();
+        updateNotificationBadges();
+    } catch (e) {
+        alert('Errore di connessione durante l\'eliminazione.');
+    }
 }
 window.deleteAdminDevice = deleteAdminDevice;
 
-// Dispositivi area dipendente
+// Dispositivi area dipendente (GET /assets)
 async function loadEmployeeDevices() {
     const tbody = document.getElementById('dipendente-dispositivi-list');
     if (!tbody) return;
 
-    let devices = [];
-    const stored = localStorage.getItem('nexus_shared_devices');
+    const q = (document.getElementById('dipendente-filter-q')?.value || '').trim();
+    const cat = (document.getElementById('dipendente-filter-cat')?.value || '').trim();
+    const stato = (document.getElementById('dipendente-filter-stato')?.value || '').trim();
 
-    if (stored !== null) {
-        devices = JSON.parse(stored);
-    } else {
-        devices = [
-            { id: '1', name: 'notebook ufficio 2', asset_type: 'Notebook', model: '1234', serial_number: '12345', status: 'In uso' }
-        ];
-        localStorage.setItem('nexus_shared_devices', JSON.stringify(devices));
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (cat) params.set('asset_type', cat);
+    if (stato) params.set('status', stato);
+
+    const url = params.toString() ? `/assets?${params.toString()}` : '/assets';
+
+    try {
+        const res = await apiFetch(url);
+        const data = await res.json().catch(() => ([]));
+        if (!res.ok) throw new Error(data.error || 'Impossibile caricare i dispositivi');
+
+        const devices = Array.isArray(data) ? data : (data.items || []);
+        window.currentEmployeeDevices = devices;
+        renderEmployeeDevicesTable(tbody, devices);
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
     }
-
-    window.currentEmployeeDevices = devices;
-    renderEmployeeDevicesTable(tbody, devices);
 }
 
 function renderEmployeeDevicesTable(tbody, devices) {
+    if (!devices || devices.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nessun dispositivo trovato.</td></tr>';
+        return;
+    }
+
     tbody.innerHTML = devices.map((d, index) => `
         <tr>
-            <td><b>${d.name}</b></td>
-            <td>${d.asset_type || d.cat || 'Notebook'}</td>
-            <td>${d.model}</td>
-            <td>${d.serial_number || d.serial || '<span class="pill bad">Mancante</span>'}</td>
-            <td><span class="pill ${(d.status || d.stato) === 'In uso' ? 'ok' : 'warn'}">${d.status || d.stato || 'In uso'}</span></td>
+            <td><b>${escapeHtml(d.name)}</b></td>
+            <td>${escapeHtml(d.asset_type)}</td>
+            <td>${escapeHtml(d.model)}</td>
+            <td>${d.serial_number ? escapeHtml(d.serial_number) : '<span class="pill bad">Mancante</span>'}</td>
+            <td><span class="pill ${getStatusPillClass(d.status)}">${escapeHtml(d.status)}</span></td>
             <td><button type="button" class="btn small sec" onclick="openEditDevice(${index})">Modifica</button></td>
         </tr>
     `).join('');
 }
+
+function resetEmployeeDeviceForm() {
+    const idEl = document.getElementById('dispositivo-form-id');
+    const nameEl = document.getElementById('dispositivo-form-name');
+    const catEl = document.getElementById('dispositivo-form-cat');
+    const brandEl = document.getElementById('dispositivo-form-brand');
+    const modelEl = document.getElementById('dispositivo-form-model');
+    const serialEl = document.getElementById('dispositivo-form-serial');
+    const missingEl = document.getElementById('dispositivo-form-missing');
+    const statoEl = document.getElementById('dispositivo-form-stato');
+    const stoppedEl = document.getElementById('dispositivo-form-stopped');
+    const titleEl = document.getElementById('dispositivo-form-title');
+
+    if (idEl) idEl.value = '';
+    if (nameEl) nameEl.value = '';
+    if (catEl) catEl.value = 'Notebook';
+    if (brandEl) brandEl.value = '';
+    if (modelEl) modelEl.value = '';
+    if (serialEl) serialEl.value = '';
+    if (missingEl) missingEl.checked = false;
+    if (statoEl) statoEl.value = 'In uso';
+    if (stoppedEl) stoppedEl.checked = false;
+    if (titleEl) titleEl.textContent = 'Nuovo dispositivo';
+
+    showBoxMessage('dispositivo-form-msg', '');
+}
+window.resetEmployeeDeviceForm = resetEmployeeDeviceForm;
 
 // Pre-compilazione form modifica dipendente
 function openEditDevice(index) {
@@ -287,100 +751,95 @@ function openEditDevice(index) {
 
     document.getElementById('dispositivo-form-id').value = d.id || '';
     document.getElementById('dispositivo-form-name').value = d.name || '';
-    document.getElementById('dispositivo-form-cat').value = d.asset_type || d.cat || 'Notebook';
+    document.getElementById('dispositivo-form-cat').value = d.asset_type || 'Notebook';
+    const brandEl = document.getElementById('dispositivo-form-brand');
+    if (brandEl) brandEl.value = d.brand || '';
     document.getElementById('dispositivo-form-model').value = d.model || '';
-    document.getElementById('dispositivo-form-serial').value = d.serial_number || d.serial || '';
-    document.getElementById('dispositivo-form-missing').checked = d.serial_missing || false;
-    document.getElementById('dispositivo-form-stato').value = d.status || d.stato || 'In uso';
-    
+    document.getElementById('dispositivo-form-serial').value = d.serial_number || '';
+    document.getElementById('dispositivo-form-missing').checked = !!d.serial_missing;
+    document.getElementById('dispositivo-form-stato').value = d.status || 'In uso';
+
     const stoppedEl = document.getElementById('dispositivo-form-stopped');
     if (stoppedEl) stoppedEl.checked = false;
 
     const titleEl = document.getElementById('dispositivo-form-title');
     if (titleEl) titleEl.textContent = 'Modifica dispositivo: ' + (d.name || '');
 
+    showBoxMessage('dispositivo-form-msg', '');
     window.location.hash = '#dispositivo-form';
 }
 window.openEditDevice = openEditDevice;
 
-// Caricamento notifiche admin
+// Caricamento notifiche admin (GET /notifications?status=aperta)
 async function loadAdminNotifications() {
     const container = document.getElementById('admin-notifiche-container');
     if (!container) return;
 
-    let notifs = [];
     try {
-        const res = await apiFetch('/notifications');
-        if (res.ok) notifs = await res.json();
-    } catch (e) {}
+        const res = await apiFetch('/notifications?status=aperta');
+        const data = await res.json().catch(() => ([]));
+        if (!res.ok) throw new Error(data.error || 'Impossibile caricare le notifiche');
 
-    const localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
-    const allNotifs = [...localNotifs, ...(Array.isArray(notifs) ? notifs : [])];
-    const activeNotifs = allNotifs.filter(n => n.status !== 'rifiutata' && n.status !== 'risolta' && n.status !== 'chiusa');
+        const activeNotifs = Array.isArray(data) ? data : [];
+        window.currentAdminNotifications = activeNotifs;
 
-    if (activeNotifs.length === 0) {
-        container.innerHTML = '<p style="color: var(--text-muted); padding: 16px;">Nessuna notifica presente.</p>';
-        return;
-    }
-
-    container.innerHTML = activeNotifs.map(n => `
-        <div class="notif unread" style="display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid var(--border-color, #eee);">
-            <div>
-                <b>[${n.type}] ${n.message}</b>
-                <div class="meta" style="font-size: 12px; color: var(--text-muted);">ID: ${n.id} · ${n.date || 'Data recente'} · Stato: ${n.status || 'aperta'}</div>
-            </div>
-            <div style="display: flex; gap: 8px;">
-                <button class="btn small" style="background-color: #10b981; color: white;" onclick="resolveNotification('${n.id}', 'approvata')">Approva</button>
-                <button class="btn small" style="background-color: #ef4444; color: white;" onclick="resolveNotification('${n.id}', 'rifiutata')">Rifiuta</button>
-            </div>
-        </div>
-    `).join('');
-}
-
-// Risoluzione notifica con gestione immediata per approvazione e rifiuto
-async function resolveNotification(id, action) {
-    try {
-        let insertedSerial = '';
-        let localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
-        
-        if (action === 'approvata') {
-            const notif = localNotifs.find(n => String(n.id) === String(id));
-            const isSerialRequest = notif && (
-                notif.type.toLowerCase().includes('seriale') || 
-                notif.message.toLowerCase().includes('seriale') || 
-                notif.message.toLowerCase().includes('senza seriale')
-            );
-            
-            if (isSerialRequest) {
-                const inputVal = prompt("Inserisci il numero seriale del dispositivo per completare l'approvazione:", "");
-                if (inputVal === null) return;
-                insertedSerial = inputVal.trim();
-
-                let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
-                sharedDevices = sharedDevices.map(d => {
-                    if (notif.message.includes(d.name)) {
-                        d.serial_number = insertedSerial;
-                        d.serial_missing = false;
-                    }
-                    return d;
-                });
-                localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
-            }
+        if (activeNotifs.length === 0) {
+            container.innerHTML = '<p style="color: var(--text-muted); padding: 16px;">Nessuna notifica presente.</p>';
+            return;
         }
 
-        // Rimuove immediatamente la notifica indipendentemente dall'azione (approvata o rifiutata)
-        const updatedLocalNotifs = localNotifs.filter(n => String(n.id) !== String(id));
-        localStorage.setItem('nexus_dynamic_notifications', JSON.stringify(updatedLocalNotifs));
+        container.innerHTML = activeNotifs.map(n => `
+            <div class="notif unread">
+                <div>
+                    <b>[${escapeHtml(n.type)}] ${escapeHtml(n.message)}</b>
+                    <div class="meta">
+                        ID: ${n.id} · Priorità: ${escapeHtml(n.priority || 'normale')}
+                        ${n.asset_name ? ` · Dispositivo: ${escapeHtml(n.asset_name)}` : ''}
+                        ${n.created_by ? ` · Utente: ${escapeHtml(n.created_by)}` : ''}
+                        · ${formatDateTime(n.created_at)}
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="btn small" style="background-color: #10b981; color: white;" onclick="resolveNotification(${n.id}, 'approvata', '${escapeHtml(n.type)}')">Approva</button>
+                    <button type="button" class="btn small" style="background-color: #ef4444; color: white;" onclick="resolveNotification(${n.id}, 'rifiutata', '${escapeHtml(n.type)}')">Rifiuta</button>
+                </div>
+            </div>
+        `).join('');
+    } catch (err) {
+        container.innerHTML = `<p style="color: var(--danger-fg); padding: 16px;">${escapeHtml(err.message)}</p>`;
+    }
+}
 
-        try {
-            await apiFetch(`/notifications/${id}/resolve`, { 
-                method: 'PUT',
-                body: JSON.stringify({ action, serial_number: insertedSerial })
-            });
-        } catch (e) {}
+// Risoluzione notifica (PUT /notifications/<id>/resolve)
+async function resolveNotification(id, action, type = '') {
+    try {
+        let notifType = type;
+        if (!notifType && Array.isArray(window.currentAdminNotifications)) {
+            const found = window.currentAdminNotifications.find(n => Number(n.id) === Number(id));
+            if (found) notifType = found.type || '';
+        }
 
-        alert(action === 'approvata' ? 'Richiesta approvata e rimossa con successo.' : 'Richiesta rifiutata e rimossa.');
-        
+        let insertedSerial = null;
+        if (action === 'approvata' && notifType.toLowerCase().includes('seriale')) {
+            const inputVal = prompt("Inserisci il numero seriale del dispositivo per completare l'approvazione (lascia vuoto per risolvere senza aggiornare il seriale):", "");
+            if (inputVal === null) return;
+            insertedSerial = inputVal.trim() || null;
+        }
+
+        const payload = { action };
+        if (insertedSerial) payload.serial_number = insertedSerial;
+
+        const res = await apiFetch(`/notifications/${id}/resolve`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+            alert(data.error || 'Errore durante la gestione della notifica.');
+            return;
+        }
+
         loadAdminNotifications();
         updateNotificationBadges();
         loadAdminInventory();
@@ -390,6 +849,69 @@ async function resolveNotification(id, action) {
 }
 window.resolveNotification = resolveNotification;
 
+// Audit Log (GET /audit-logs)
+async function loadAuditLogs() {
+    const tbody = document.getElementById('admin-audit-list');
+    if (!tbody) return;
+
+    const actor = (document.getElementById('audit-filter-actor')?.value || '').trim();
+    const action = (document.getElementById('audit-filter-action')?.value || '').trim();
+    const entity = (document.getElementById('audit-filter-entity')?.value || '').trim();
+
+    const params = new URLSearchParams();
+    if (actor) params.set('actor', actor);
+    if (action) params.set('action', action);
+    if (entity) params.set('entity_type', entity);
+
+    const url = params.toString() ? `/audit-logs?${params.toString()}` : '/audit-logs';
+
+    try {
+        const res = await apiFetch(url);
+        const data = await res.json().catch(() => ([]));
+        if (!res.ok) throw new Error(data.error || 'Impossibile caricare il registro audit');
+
+        const logs = Array.isArray(data) ? data : (data.items || []);
+        if (logs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nessun evento trovato.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = logs.map(log => {
+            const detailsText = log.details || log.before || '-';
+            return `
+                <tr>
+                    <td style="white-space:nowrap;">${escapeHtml(log.timestamp)}</td>
+                    <td><b>${escapeHtml(log.actor)}</b></td>
+                    <td><span class="pill none">${escapeHtml(log.action)}</span></td>
+                    <td>${escapeHtml(log.entity_type)}</td>
+                    <td>${log.entity_id !== null && log.entity_id !== undefined ? escapeHtml(log.entity_id) : '-'}</td>
+                    <td style="max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(detailsText)}">${escapeHtml(detailsText)}</td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+function bindPasswordStrength(inputId, barId) {
+    const input = document.getElementById(inputId);
+    const bar = document.getElementById(barId);
+    if (!input || !bar) return;
+
+    input.addEventListener('input', () => {
+        const val = input.value;
+        let score = 0;
+        if (val.length >= 10) score += 25;
+        if (/[A-Z]/.test(val) && /[a-z]/.test(val)) score += 25;
+        if (/\d/.test(val)) score += 25;
+        if (/[^A-Za-z0-9]/.test(val)) score += 25;
+
+        bar.style.width = `${score}%`;
+        bar.style.background = score < 50 ? '#C5221F' : score < 100 ? '#B06000' : '#137333';
+    });
+}
+
 // Inizializzazione globale DOM & Event Listeners
 document.addEventListener('DOMContentLoaded', () => {
     if (localStorage.getItem('nexus_dark_mode') === 'enabled') {
@@ -397,6 +919,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     handleRouting();
+
+    bindPasswordStrength('cambio-password-new', 'cambio-password-strength');
+    bindPasswordStrength('attivazione-new', 'attivazione-password-strength');
 
     const exportMenu = document.getElementById('export-menu');
     if (exportMenu) {
@@ -412,7 +937,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Login form
+    // Login form (POST /login)
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
@@ -420,6 +945,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const username = document.getElementById('login-user').value.trim();
             const password = document.getElementById('login-pass').value;
             const errorDiv = document.getElementById('login-error');
+            if (errorDiv) errorDiv.style.display = 'none';
 
             try {
                 const res = await apiFetch('/login', {
@@ -427,20 +953,30 @@ document.addEventListener('DOMContentLoaded', () => {
                     body: JSON.stringify({ username, password })
                 });
 
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    throw new Error(errData.error || 'Credenziali non valide');
+                    throw new Error(data.error || 'Credenziali non valide');
                 }
 
-                const data = await res.json();
                 localStorage.setItem('nexus_token', data.access_token);
-                
-                const userInfo = { username, role: data.role };
+                if (data.refresh_token) {
+                    localStorage.setItem('nexus_refresh_token', data.refresh_token);
+                }
+
+                const userInfo = {
+                    username: data.username || username,
+                    full_name: data.full_name || null,
+                    role: data.role,
+                    must_change_password: !!data.must_change_password
+                };
                 localStorage.setItem('nexus_user', JSON.stringify(userInfo));
                 updateUserInfo(userInfo);
+                loginForm.reset();
 
-                if (data.role === 'admin') {
-                    window.location.hash = '#admin-dispositivi';
+                if (userInfo.must_change_password) {
+                    window.location.hash = '#cambio-password';
+                } else if (data.role === 'admin') {
+                    window.location.hash = '#admin-utenti';
                 } else {
                     window.location.hash = '#dipendente';
                 }
@@ -453,24 +989,193 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Nuovo utente admin
+    // Cambio password obbligatorio al primo accesso - Admin e Dipendente (POST /auth/change-password)
+    const cambioPwdForm = document.getElementById('cambio-password-form');
+    if (cambioPwdForm) {
+        cambioPwdForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const current_password = document.getElementById('cambio-password-old').value;
+            const new_password = document.getElementById('cambio-password-new').value;
+            const confirm_password = document.getElementById('cambio-password-conf').value;
+
+            if (new_password !== confirm_password) {
+                showBoxMessage('cambio-password-msg', 'Le due nuove password non coincidono.', 'error');
+                return;
+            }
+
+            if (!localStorage.getItem('nexus_token')) {
+                showBoxMessage('cambio-password-msg', 'Effettua prima il login con le credenziali iniziali.', 'error');
+                return;
+            }
+
+            try {
+                const res = await apiFetch('/auth/change-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ current_password, new_password })
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    showBoxMessage('cambio-password-msg', data.error || 'Errore durante il cambio password.', 'error');
+                    return;
+                }
+
+                localStorage.setItem('nexus_token', data.access_token);
+                if (data.refresh_token) {
+                    localStorage.setItem('nexus_refresh_token', data.refresh_token);
+                }
+
+                const user = getStoredUser() || {};
+                user.must_change_password = false;
+                localStorage.setItem('nexus_user', JSON.stringify(user));
+
+                cambioPwdForm.reset();
+                const bar = document.getElementById('cambio-password-strength');
+                if (bar) bar.style.width = '0%';
+
+                showBoxMessage('cambio-password-msg', 'Password aggiornata con successo!', 'success');
+                setTimeout(() => {
+                    showBoxMessage('cambio-password-msg', '');
+                    window.location.hash = user.role === 'admin' ? '#admin-utenti' : '#dipendente';
+                }, 700);
+            } catch (err) {
+                showBoxMessage('cambio-password-msg', 'Errore di connessione al server.', 'error');
+            }
+        });
+    }
+
+    // Attivazione account dipendente (POST /auth/activate)
+    const attivazioneForm = document.getElementById('attivazione-form');
+    if (attivazioneForm) {
+        attivazioneForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('attivazione-user').value.trim();
+            const code = document.getElementById('attivazione-code').value.trim();
+            const password = document.getElementById('attivazione-new').value;
+            const confirm = document.getElementById('attivazione-conf').value;
+
+            if (password !== confirm) {
+                showBoxMessage('attivazione-msg', 'Le due password non coincidono.', 'error');
+                return;
+            }
+
+            try {
+                const res = await apiFetch('/auth/activate', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, code, password })
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    showBoxMessage('attivazione-msg', data.error || 'Errore durante l\'attivazione.', 'error');
+                    return;
+                }
+
+                attivazioneForm.reset();
+                const bar = document.getElementById('attivazione-password-strength');
+                if (bar) bar.style.width = '0%';
+
+                showBoxMessage('attivazione-msg', data.message || 'Account attivato con successo!', 'success');
+                setTimeout(() => {
+                    showBoxMessage('attivazione-msg', '');
+                    window.location.hash = '#login';
+                }, 1200);
+            } catch (err) {
+                showBoxMessage('attivazione-msg', 'Errore di connessione al server.', 'error');
+            }
+        });
+    }
+
+    // Ricerca dispositivi dipendente
+    const dipSearchForm = document.getElementById('dipendente-search-form');
+    if (dipSearchForm) {
+        dipSearchForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            loadEmployeeDevices();
+        });
+    }
+
+    // Salvataggio dispositivo dipendente (#dispositivo-form -> POST / PUT /assets)
+    const dipSaveBtn = document.querySelector('#dispositivo-form .card button.btn');
+    if (dipSaveBtn) {
+        dipSaveBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+
+            const deviceId = document.getElementById('dispositivo-form-id')?.value.trim() || '';
+            const name = document.getElementById('dispositivo-form-name')?.value.trim() || '';
+            const asset_type = document.getElementById('dispositivo-form-cat')?.value || 'Notebook';
+            const brand = document.getElementById('dispositivo-form-brand')?.value.trim() || '';
+            const model = document.getElementById('dispositivo-form-model')?.value.trim() || '';
+            const serialRaw = document.getElementById('dispositivo-form-serial')?.value.trim() || '';
+            const serial_missing = !!document.getElementById('dispositivo-form-missing')?.checked;
+            const stopped_using = !!document.getElementById('dispositivo-form-stopped')?.checked;
+            const status = document.getElementById('dispositivo-form-stato')?.value || 'In uso';
+
+            if (!name || !model) {
+                showBoxMessage('dispositivo-form-msg', 'Nome e modello sono obbligatori.', 'error');
+                return;
+            }
+
+            const payload = {
+                name,
+                asset_type,
+                brand: brand || null,
+                model,
+                serial_number: serial_missing ? null : (serialRaw || null),
+                serial_missing: serial_missing || !serialRaw,
+                status,
+                stopped_using
+            };
+
+            try {
+                const method = deviceId ? 'PUT' : 'POST';
+                const url = deviceId ? `/assets/${deviceId}` : '/assets';
+                const res = await apiFetch(url, {
+                    method,
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    showBoxMessage('dispositivo-form-msg', data.error || 'Errore durante il salvataggio.', 'error');
+                    return;
+                }
+
+                resetEmployeeDeviceForm();
+                window.location.hash = '#dipendente';
+                loadEmployeeDevices();
+            } catch (err) {
+                showBoxMessage('dispositivo-form-msg', 'Errore di connessione al server.', 'error');
+            }
+        });
+    }
+
+    // Nuovo utente admin (POST /users)
     const newUserForm = document.getElementById('admin-nuovo-utente-form');
     if (newUserForm) {
         newUserForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const username = document.getElementById('new-user-username').value;
-            const full_name = document.getElementById('new-user-fullname').value;
-            const email = document.getElementById('new-user-email').value;
+            const username = document.getElementById('new-user-username').value.trim();
+            const full_name = document.getElementById('new-user-fullname').value.trim();
+            const email = document.getElementById('new-user-email').value.trim();
+            const role = document.getElementById('new-user-role')?.value || 'dipendente';
+
             const successBox = document.getElementById('new-user-success');
             const activationCodeSpan = document.getElementById('new-user-activation-code');
+            if (successBox) successBox.style.display = 'none';
+            showBoxMessage('new-user-error', '');
 
             try {
                 const res = await apiFetch('/users', {
                     method: 'POST',
-                    body: JSON.stringify({ username, full_name, email, role: 'dipendente' })
+                    body: JSON.stringify({ username, full_name, email, role })
                 });
-                if (!res.ok) throw new Error();
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    showBoxMessage('new-user-error', data.error || 'Errore durante la creazione dell\'utente.', 'error');
+                    return;
+                }
 
                 if (successBox && activationCodeSpan) {
                     activationCodeSpan.textContent = data.activation_code;
@@ -479,196 +1184,249 @@ document.addEventListener('DOMContentLoaded', () => {
                 newUserForm.reset();
                 loadAdminUsers();
             } catch (err) {
-                alert('Errore durante la creazione dell\'utente.');
+                showBoxMessage('new-user-error', 'Errore durante la creazione dell\'utente.', 'error');
             }
         });
     }
 
-    // Admin - Nuovo dispositivo diretto
+    // Admin - Crea / Modifica dispositivo diretto (POST / PUT /assets)
     const adminNewDispForm = document.getElementById('admin-nuovo-dispositivo-form');
     if (adminNewDispForm) {
+        const toggleBtn = document.getElementById('toggle-nuovo-dispositivo');
+        const cancelBtn = document.getElementById('annulla-nuovo-dispositivo');
+        const resetAdminForm = () => {
+            document.getElementById('nd-id').value = '';
+            adminNewDispForm.reset();
+            const msg = document.getElementById('nuovo-dispositivo-message');
+            if (msg) msg.textContent = '';
+        };
+        if (toggleBtn) toggleBtn.addEventListener('click', resetAdminForm);
+        if (cancelBtn) cancelBtn.addEventListener('click', resetAdminForm);
+
         adminNewDispForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const name = document.getElementById('nd-name').value;
+            const id = document.getElementById('nd-id')?.value.trim() || '';
+            const name = document.getElementById('nd-name').value.trim();
             const asset_type = document.getElementById('nd-cat').value;
-            const model = document.getElementById('nd-model').value;
-            const serial_number = document.getElementById('nd-serial').value || null;
+            const brand = (document.getElementById('nd-brand')?.value || '').trim();
+            const model = document.getElementById('nd-model').value.trim();
+            const serialRaw = document.getElementById('nd-serial').value.trim();
             const status = document.getElementById('nd-stato').value;
             const assigned_to = document.getElementById('nd-dipendente').value || null;
+            const msg = document.getElementById('nuovo-dispositivo-message');
 
-            const newDev = {
-                id: 'DEV-' + Date.now().toString().slice(-4),
+            const payload = {
                 name,
                 asset_type,
+                brand: brand || null,
                 model,
-                serial_number,
-                serial_missing: !serial_number,
+                serial_number: serialRaw || null,
+                serial_missing: !serialRaw,
                 status,
                 assigned_to
             };
 
-            let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
-            sharedDevices.push(newDev);
-            localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
+            try {
+                const method = id ? 'PUT' : 'POST';
+                const url = id ? `/assets/${id}` : '/assets';
+                const res = await apiFetch(url, {
+                    method,
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    if (msg) {
+                        msg.textContent = data.error || 'Errore durante il salvataggio.';
+                        msg.style.color = 'var(--danger-fg)';
+                    }
+                    return;
+                }
+
+                if (msg) {
+                    msg.textContent = id ? 'Dispositivo aggiornato con successo!' : 'Dispositivo aggiunto con successo!';
+                    msg.style.color = 'var(--success-fg)';
+                }
+                if (document.getElementById('nd-id')) document.getElementById('nd-id').value = '';
+                adminNewDispForm.reset();
+                loadAdminInventory();
+                updateNotificationBadges();
+            } catch (err) {
+                if (msg) {
+                    msg.textContent = 'Errore di connessione al server.';
+                    msg.style.color = 'var(--danger-fg)';
+                }
+            }
+        });
+    }
+
+    // Filtri inventario Admin e Audit Log
+    const adminInvSearchForm = document.getElementById('admin-inventario-search-form');
+    if (adminInvSearchForm) {
+        adminInvSearchForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            loadAdminInventory();
+        });
+    }
+
+    const auditSearchForm = document.getElementById('admin-audit-search-form');
+    if (auditSearchForm) {
+        auditSearchForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            loadAuditLogs();
+        });
+    }
+
+    // Form richieste (predisposti per eventuali nuovi endpoint backend)
+    const forgotForm = document.getElementById('forgot-form');
+    if (forgotForm) {
+        forgotForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('forgot-username').value.trim();
+            const reason = document.getElementById('forgot-reason').value.trim();
 
             try {
-                await apiFetch('/assets', { method: 'POST', body: JSON.stringify(newDev) });
-            } catch (e) {}
-
-            const msg = document.getElementById('nuovo-dispositivo-message');
-            if (msg) {
-                msg.textContent = 'Dispositivo aggiunto con successo!';
-                msg.style.color = 'var(--success-fg)';
+                const res = await apiFetch('/auth/forgot-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, reason })
+                });
+                if (res.status === 404 || res.status === 405) {
+                    showBoxMessage('forgot-msg', 'Recupero automatico non ancora attivo sul server. Contatta l\'amministratore per il reset.', 'warn');
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showBoxMessage('forgot-msg', data.error || 'Impossibile inviare la richiesta.', 'error');
+                    return;
+                }
+                const toggle = document.getElementById('forgot-sent');
+                if (toggle) toggle.checked = true;
+            } catch (err) {
+                showBoxMessage('forgot-msg', 'Errore di connessione al server.', 'error');
             }
-            adminNewDispForm.reset();
-            loadAdminInventory();
+        });
+    }
+
+    const reqCredForm = document.getElementById('form-richiesta-credenziali');
+    if (reqCredForm) {
+        reqCredForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const reason = document.getElementById('req-cred-reason').value.trim();
+            try {
+                const res = await apiFetch('/notifications', {
+                    method: 'POST',
+                    body: JSON.stringify({ type: 'Cambio Credenziali', message: reason || 'Richiesta cambio credenziali' })
+                });
+                if (res.status === 404 || res.status === 405) {
+                    showBoxMessage('req-cred-msg', 'Invio richieste non ancora attivo sul server. Contatta l\'amministratore.', 'warn');
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showBoxMessage('req-cred-msg', data.error || 'Errore nell\'invio della richiesta.', 'error');
+                    return;
+                }
+                const idEl = document.getElementById('res-cred-id');
+                if (idEl && data.id) idEl.textContent = `RC-${data.id}`;
+                const toggle = document.getElementById('richiesta-credenziali-sent');
+                if (toggle) toggle.checked = true;
+            } catch (err) {
+                showBoxMessage('req-cred-msg', 'Errore di connessione al server.', 'error');
+            }
+        });
+    }
+
+    const reqDispForm = document.getElementById('form-richiesta-dispositivo');
+    if (reqDispForm) {
+        reqDispForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const cat = document.getElementById('req-disp-cat').value;
+            const model = document.getElementById('req-disp-model').value.trim();
+            try {
+                const res = await apiFetch('/notifications', {
+                    method: 'POST',
+                    body: JSON.stringify({ type: 'Richiesta Dispositivo', message: `Richiesta ${cat}: ${model}` })
+                });
+                if (res.status === 404 || res.status === 405) {
+                    showBoxMessage('req-disp-msg', 'Invio richieste dispositivo non ancora attivo sul server.', 'warn');
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showBoxMessage('req-disp-msg', data.error || 'Errore nell\'invio della richiesta.', 'error');
+                    return;
+                }
+                const idEl = document.getElementById('res-disp-id');
+                if (idEl && data.id) idEl.textContent = `RD-${data.id}`;
+                const toggle = document.getElementById('richiesta-dispositivo-sent');
+                if (toggle) toggle.checked = true;
+            } catch (err) {
+                showBoxMessage('req-disp-msg', 'Errore di connessione al server.', 'error');
+            }
         });
     }
 });
 
-// Salvataggio dispositivo dipendente dal form completo
-document.addEventListener('click', async (e) => {
-    const target = e.target;
-    if (target && (target.textContent.trim() === 'Salva' || target.innerText?.trim() === 'Salva') && 
-        (window.location.hash.includes('dispositivo') || document.getElementById('dispositivo-form'))) {
-        
-        e.preventDefault();
-
-        const idInput = document.getElementById('dispositivo-form-id');
-        const nameInput = document.getElementById('dispositivo-form-name');
-        const catSelect = document.getElementById('dispositivo-form-cat');
-        const modelInput = document.getElementById('dispositivo-form-model');
-        const serialInput = document.getElementById('dispositivo-form-serial');
-        const missingCheckbox = document.getElementById('dispositivo-form-missing');
-        const stoppedCheckbox = document.getElementById('dispositivo-form-stopped');
-        const statoSelect = document.getElementById('dispositivo-form-stato');
-
-        const deviceId = idInput ? idInput.value : null;
-        const name = nameInput ? nameInput.value : 'Dispositivo';
-        const asset_type = catSelect ? catSelect.value : 'Notebook';
-        const model = modelInput ? modelInput.value : 'Standard';
-        const serial_number = serialInput ? serialInput.value : null;
-        const serial_missing = missingCheckbox ? missingCheckbox.checked : false;
-        const stopped_using = stoppedCheckbox ? stoppedCheckbox.checked : false;
-        const status = statoSelect ? statoSelect.value : 'In uso';
-
-        let sharedDevices = JSON.parse(localStorage.getItem('nexus_shared_devices') || '[]');
-        const currentUser = JSON.parse(localStorage.getItem('nexus_user') || '{}');
-
-        if (deviceId) {
-            sharedDevices = sharedDevices.map(d => {
-                if (String(d.id) === String(deviceId)) {
-                    return {
-                        ...d,
-                        name,
-                        asset_type,
-                        model,
-                        serial_number: serial_missing ? '' : serial_number,
-                        serial_missing,
-                        status,
-                        assigned_to: currentUser.username || d.assigned_to || 'mario'
-                    };
-                }
-                return d;
-            });
-        } else {
-            const newDev = {
-                id: 'DEV-' + Date.now().toString().slice(-4),
-                name,
-                asset_type,
-                model,
-                serial_number: serial_missing ? '' : serial_number,
-                serial_missing,
-                status,
-                assigned_to: currentUser.username || 'mario'
-            };
-            sharedDevices.push(newDev);
-        }
-
-        localStorage.setItem('nexus_shared_devices', JSON.stringify(sharedDevices));
-
-        if (serial_missing || stopped_using) {
-            const localNotifs = JSON.parse(localStorage.getItem('nexus_dynamic_notifications') || '[]');
-            
-            if (serial_missing) {
-                localNotifs.unshift({
-                    id: 'NOTIF-SERIAL-' + Date.now().toString().slice(-4),
-                    type: 'Seriale Mancante',
-                    message: `Il dispositivo "${name}" è stato inserito senza seriale.`,
-                    status: 'aperta',
-                    unread: true,
-                    date: new Date().toLocaleString()
-                });
-            }
-            if (stopped_using) {
-                localNotifs.unshift({
-                    id: 'NOTIF-STOP-' + Date.now().toString().slice(-4),
-                    type: 'Cessato utilizzo',
-                    message: `L'utente (${currentUser.username || 'mario'}) ha smesso di usare il dispositivo "${name}" (Modello: ${model})`,
-                    status: 'aperta',
-                    unread: true,
-                    date: new Date().toLocaleString()
-                });
-            }
-
-            localStorage.setItem('nexus_dynamic_notifications', JSON.stringify(localNotifs));
-        }
-
-        try {
-            const method = deviceId ? 'PUT' : 'POST';
-            const url = deviceId ? `/assets/${deviceId}` : '/assets';
-            await apiFetch(url, {
-                method: method,
-                body: JSON.stringify({ name, asset_type, model, serial_number, serial_missing, status, stopped_using })
-            });
-        } catch (e) {}
-
-        window.location.hash = '#dipendente';
-        loadEmployeeDevices();
-        updateNotificationBadges();
-    }
-});
-
-// Esportazione file
+// Esportazione file (GET /assets/export?format=...)
 async function esportaFile(formato) {
     const msgDiv = document.getElementById('import-message');
     const menu = document.getElementById('export-menu');
     if (menu) menu.style.display = 'none';
-    
-    if (msgDiv) { 
-        msgDiv.textContent = 'Generazione in corso...'; 
-        msgDiv.style.color = 'var(--text-main)'; 
+
+    if (msgDiv) {
+        msgDiv.textContent = 'Generazione in corso...';
+        msgDiv.style.color = 'var(--text-main)';
     }
-    
+
     try {
-        const res = await apiFetch(`/assets/export?format=${formato}`);
-        if (!res.ok) throw new Error();
+        const res = await apiFetch(`/assets/export?format=${encodeURIComponent(formato)}`);
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore di esportazione.');
+        }
+
         const blob = await res.blob();
         const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a'); 
-        a.style.display = 'none'; 
-        a.href = url; 
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
         a.download = `inventario_nexus.${formato}`;
-        document.body.appendChild(a); 
-        a.click(); 
-        window.URL.revokeObjectURL(url); 
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
         a.remove();
-        if (msgDiv) { msgDiv.textContent = 'Download completato!'; msgDiv.style.color = 'var(--success-fg)'; }
-    } catch (err) { 
-        if (msgDiv) { msgDiv.textContent = 'Errore di esportazione.'; msgDiv.style.color = 'var(--danger-fg)'; } 
-    } finally { 
-        if (msgDiv) setTimeout(() => msgDiv.textContent = '', 3000); 
+
+        if (msgDiv) {
+            msgDiv.textContent = 'Download completato!';
+            msgDiv.style.color = 'var(--success-fg)';
+        }
+    } catch (err) {
+        if (msgDiv) {
+            msgDiv.textContent = err.message || 'Errore di esportazione.';
+            msgDiv.style.color = 'var(--danger-fg)';
+        }
+    } finally {
+        if (msgDiv) setTimeout(() => { msgDiv.textContent = ''; }, 3000);
     }
 }
 window.esportaFile = esportaFile;
 
-// Importazione file
-function importaExcel() {
+// Importazione file (POST /assets/import)
+async function importaExcel() {
     const fileInput = document.getElementById('excel-file');
     const msgDiv = document.getElementById('import-message');
-    if (!fileInput.files.length) return;
+    if (!fileInput || !fileInput.files.length) return;
 
     const file = fileInput.files[0];
+    if (file.size > 5 * 1024 * 1024) {
+        if (msgDiv) {
+            msgDiv.textContent = 'Il file supera la dimensione massima di 5 MB.';
+            msgDiv.style.color = 'var(--danger-fg)';
+        }
+        fileInput.value = '';
+        return;
+    }
+
     const formData = new FormData();
     formData.append('file', file);
 
@@ -677,27 +1435,35 @@ function importaExcel() {
         msgDiv.style.color = 'var(--text-main)';
     }
 
-    const token = localStorage.getItem('nexus_token');
-    
-    fetch('/assets/import', { 
-        method: 'POST', 
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-        body: formData 
-    })
-    .then(res => {
-        if (!res.ok) throw new Error();
-        return res.json();
-    })
-    .then(() => {
-        if (msgDiv) { msgDiv.textContent = 'File importato con successo!'; msgDiv.style.color = 'var(--success-fg)'; }
+    try {
+        const res = await apiFetch('/assets/import', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+            throw new Error(data.error || 'Errore durante l\'importazione.');
+        }
+
+        const skipped = Array.isArray(data.errori) && data.errori.length > 0
+            ? ` (${data.errori.length} righe saltate)`
+            : '';
+
+        if (msgDiv) {
+            msgDiv.textContent = (data.message || 'File importato con successo!') + skipped;
+            msgDiv.style.color = 'var(--success-fg)';
+        }
         fileInput.value = '';
         loadAdminInventory();
-    })
-    .catch(err => {
-        if (msgDiv) { msgDiv.textContent = err.message; msgDiv.style.color = 'var(--danger-fg)'; }
-    })
-    .finally(() => {
-        setTimeout(() => { if (msgDiv) msgDiv.textContent = ''; }, 3000);
-    });
+        updateNotificationBadges();
+    } catch (err) {
+        if (msgDiv) {
+            msgDiv.textContent = err.message || 'Errore durante l\'importazione.';
+            msgDiv.style.color = 'var(--danger-fg)';
+        }
+    } finally {
+        if (msgDiv) setTimeout(() => { msgDiv.textContent = ''; }, 4000);
+    }
 }
 window.importaExcel = importaExcel;

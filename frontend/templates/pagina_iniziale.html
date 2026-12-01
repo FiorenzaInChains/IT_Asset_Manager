@@ -252,20 +252,20 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <span class="icon">
                     <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
                 </span>
-                <input type="text" id="login-user" name="username" placeholder="Username" required>
+                <input type="text" id="login-user" name="username" placeholder="Username" autocomplete="username" required>
             </div>
             <div class="login-nexus-field" style="margin-top:14px;">
                 <span class="icon">
                     <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
                 </span>
-                <input type="password" id="login-pass" name="password" placeholder="Password">
+                <input type="password" id="login-pass" name="password" placeholder="Password" autocomplete="current-password" required>
             </div>
             <div class="hint" style="padding-left:4px; margin-bottom:4px;">Primo accesso? Usa «Attiva il tuo account» con il codice ricevuto dall'amministratore.</div>
             <button type="submit" class="login-nexus-btn">Entra</button>
         </form>
 
         <div class="login-nexus-links">
-            <a href="#attivazione">Primo accesso: attiva il tuo account</a>
+            <a href="#attivazione">attiva il tuo account - nuova password</a>
             <a href="#cambio-password">Cambio password obbligatorio (Admin)</a>
             <a href="#password-dimenticata">Password dimenticata?</a>
         </div>
@@ -308,32 +308,41 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </section>
 
 <!-- ====================================================================
-     PAGINA 2 - CAMBIO PASSWORD OBBLIGATORIO (#cambio-password)
+     PAGINA 2 - CAMBIO PASSWORD OBBLIGATORIO ADMIN (#cambio-password)
      ==================================================================== -->
 <section class="page" id="cambio-password">
 <div class="center">
-    <div class="login-card">
-        <h2>Cambio password</h2>
-        <p class="sub">Primo accesso con l'account <b data-user-name>admin</b>: scegli una nuova password.</p>
+    <div class="login-card" style="max-width: 420px;">
+        <div style="text-align: center; margin-bottom: 10px;">
+            <span class="pill warn">Primo accesso · Admin</span>
+        </div>
+        <h2>Cambio password obbligatorio</h2>
+        <p class="sub">Primo accesso con l'account <b data-user-name>admin</b>: imposta una nuova password sicura per accedere alla dashboard.</p>
+
+        <div class="msg">
+            Per motivi di sicurezza l'amministratore deve sostituire la password iniziale prima di poter utilizzare l'applicazione.
+        </div>
+
         <div id="cambio-password-msg" class="msg" style="display:none;"></div>
+
         <form id="cambio-password-form">
             <div class="form-group">
                 <label for="cambio-password-old">Password attuale</label>
-                <input type="password" id="cambio-password-old" value="admin" disabled>
+                <input type="password" id="cambio-password-old" name="current_password" placeholder="Inserisci la password attuale" autocomplete="current-password" required>
             </div>
             <div class="form-group">
                 <label for="cambio-password-new">Nuova password</label>
-                <input type="password" id="cambio-password-new" required>
-                <div class="strength"><div id="cambio-password-strength"></div></div>
-                <div class="hint">Almeno 10 caratteri, con maiuscole, minuscole, numeri e simboli.</div>
+                <input type="password" id="cambio-password-new" name="new_password" placeholder="Almeno 10 caratteri" autocomplete="new-password" minlength="10" required>
+                <div class="strength"><div id="cambio-password-strength" style="width: 0%; transition: width 0.25s, background 0.25s;"></div></div>
+                <div class="hint">Almeno 10 caratteri, con maiuscole, minuscole, numeri e simboli (diversa da quella attuale).</div>
             </div>
             <div class="form-group">
                 <label for="cambio-password-conf">Conferma nuova password</label>
-                <input type="password" id="cambio-password-conf" required>
+                <input type="password" id="cambio-password-conf" name="confirm_password" placeholder="Ripeti la nuova password" autocomplete="new-password" minlength="10" required>
             </div>
-            <button type="submit" class="btn full">Salva e continua</button>
+            <button type="submit" class="btn full">Salva password e accedi</button>
         </form>
-        <a href="#login" class="link">Annulla</a>
+        <a href="#login" class="link" onclick="logout()">Esci e torna al login</a>
     </div>
 </div>
 </section>
@@ -350,21 +359,21 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <form id="attivazione-form">
             <div class="form-group">
                 <label for="attivazione-user">Username</label>
-                <input type="text" id="attivazione-user" name="username" placeholder="il tuo username" required>
+                <input type="text" id="attivazione-user" name="username" placeholder="il tuo username" autocomplete="username" required>
             </div>
             <div class="form-group">
                 <label for="attivazione-code">Codice temporaneo</label>
-                <input type="text" id="attivazione-code" name="code" placeholder="es. ABC-123" required>
+                <input type="text" id="attivazione-code" name="code" placeholder="es. A1B2C3-D4E5" required>
             </div>
             <div class="form-group">
                 <label for="attivazione-new">Nuova password</label>
-                <input type="password" id="attivazione-new" required>
-                <div class="strength"><div id="attivazione-password-strength"></div></div>
-                <div class="hint">Almeno 10 caratteri con maiuscole, minuscole e numeri.</div>
+                <input type="password" id="attivazione-new" name="password" autocomplete="new-password" minlength="10" required>
+                <div class="strength"><div id="attivazione-password-strength" style="width: 0%; transition: width 0.25s, background 0.25s;"></div></div>
+                <div class="hint">Almeno 10 caratteri, con maiuscole, minuscole, numeri e simboli.</div>
             </div>
             <div class="form-group">
                 <label for="attivazione-conf">Conferma password</label>
-                <input type="password" id="attivazione-conf" required>
+                <input type="password" id="attivazione-conf" name="confirm_password" autocomplete="new-password" minlength="10" required>
             </div>
             <button type="submit" class="btn full">Attiva account</button>
         </form>
@@ -406,13 +415,14 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <select id="dipendente-filter-stato" name="stato">
                 <option value="">Tutti</option>
                 <option>In uso</option>
+                <option>Da verificare</option>
                 <option>In magazzino</option>
                 <option>In riparazione</option>
                 <option>Dismesso</option>
             </select>
         </div>
         <button type="submit" class="btn">Cerca</button>
-        <a href="#dispositivo-form" class="btn sec">+ Nuovo dispositivo</a>
+        <a href="#dispositivo-form" class="btn sec" onclick="if (window.resetEmployeeDeviceForm) resetEmployeeDeviceForm();">+ Nuovo dispositivo</a>
     </form>
 
     <div class="table-wrap">
@@ -453,12 +463,12 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 
         <div style="margin-bottom: 16px;">
             <label for="dispositivo-form-name" style="display: block; margin-bottom: 6px; font-weight: 500;">Nome</label>
-            <input type="text" id="dispositivo-form-name" name="name" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px;" placeholder="es. Notebook Ufficio" required>
+            <input type="text" id="dispositivo-form-name" name="name" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card); color: var(--text-main);" placeholder="es. Notebook Ufficio" required>
         </div>
 
         <div style="margin-bottom: 16px;">
             <label for="dispositivo-form-cat" style="display: block; margin-bottom: 6px; font-weight: 500;">Categoria</label>
-            <select id="dispositivo-form-cat" name="cat" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px;">
+            <select id="dispositivo-form-cat" name="cat" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
                 <option value="Notebook">Notebook</option>
                 <option value="Smartphone">Smartphone</option>
                 <option value="Monitor">Monitor</option>
@@ -468,13 +478,18 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         </div>
 
         <div style="margin-bottom: 16px;">
+            <label for="dispositivo-form-brand" style="display: block; margin-bottom: 6px; font-weight: 500;">Produttore (opzionale)</label>
+            <input type="text" id="dispositivo-form-brand" name="brand" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card); color: var(--text-main);" placeholder="es. Dell, Apple, Lenovo">
+        </div>
+
+        <div style="margin-bottom: 16px;">
             <label for="dispositivo-form-model" style="display: block; margin-bottom: 6px; font-weight: 500;">Modello</label>
-            <input type="text" id="dispositivo-form-model" name="model" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px;" placeholder="es. Dell Latitude 5440" required>
+            <input type="text" id="dispositivo-form-model" name="model" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card); color: var(--text-main);" placeholder="es. Dell Latitude 5440" required>
         </div>
 
         <div style="margin-bottom: 16px;">
             <label for="dispositivo-form-serial" style="display: block; margin-bottom: 6px; font-weight: 500;">Numero seriale</label>
-            <input type="text" id="dispositivo-form-serial" name="serial" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px;">
+            <input type="text" id="dispositivo-form-serial" name="serial" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
         </div>
 
         <div style="margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
@@ -484,12 +499,14 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 
         <div style="margin-bottom: 16px;">
             <label for="dispositivo-form-stato" style="display: block; margin-bottom: 6px; font-weight: 500;">Stato</label>
-            <select id="dispositivo-form-stato" name="stato" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px;">
+            <select id="dispositivo-form-stato" name="stato" class="input-field" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
                 <option value="In uso">In uso</option>
+                <option value="Da verificare">Da verificare</option>
                 <option value="In magazzino">In magazzino</option>
                 <option value="In riparazione">In riparazione</option>
                 <option value="Dismesso">Dismesso</option>
             </select>
+            <div class="hint">Se il seriale manca o è vuoto, lo stato viene impostato automaticamente su «Da verificare».</div>
         </div>
 
         <div style="margin-bottom: 24px; display: flex; align-items: center; gap: 8px;">
@@ -610,6 +627,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario Dispositivi</a>
     <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit">Audit Log</a>
 </nav>
 <main>
     <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px; display: flex; align-items: center; gap: 6px;">
@@ -659,18 +677,18 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
                     <b id="stat-fix-users" style="font-size: 26px; font-weight: 700;">-</b>
                     <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">Da correggere</span>
-                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px;">Nessuna azione</div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px;">Cambio password richiesto</div>
                 </div>
                 <div class="stat" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
                     <b id="stat-pending-users" style="font-size: 26px; font-weight: 700;">-</b>
                     <span style="font-size: 13px; color: var(--text-muted); font-weight: 500;">In attesa</span>
-                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px; display: flex; justify-content: space-between;"><span>Inviti onboard completati</span><span>Coda vuota</span></div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 8px;">Attivazione o disattivati</div>
                 </div>
             </div>
         </div>
     </details>
 
-    <details class="accordion-card">
+    <details class="accordion-card" open>
         <summary>
             <div style="display: flex; align-items: center; gap: 16px;">
                 <div style="width: 44px; height: 44px; border-radius: 10px; background: #ECFDF5; color: #047857; display: flex; align-items: center; justify-content: center; border: 1px solid #A7F3D0;">
@@ -687,6 +705,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <span class="material-symbols-outlined chevron-icon">expand_more</span>
         </summary>
         <div class="accordion-body">
+            <div id="admin-utenti-action-msg" class="msg" style="display:none;"></div>
             <div class="table-wrap">
             <table>
                 <thead><tr><th>Username</th><th>Nome</th><th>Stato account</th><th>Sicurezza</th><th>Dispositivi</th><th>Azioni</th></tr></thead>
@@ -716,6 +735,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
     <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit">Audit Log</a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
@@ -728,6 +748,13 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <div class="form-group"><label for="new-user-username">Username</label><input type="text" id="new-user-username" required></div>
         <div class="form-group"><label for="new-user-fullname">Nome e cognome</label><input type="text" id="new-user-fullname" required></div>
         <div class="form-group"><label for="new-user-email">Email</label><input type="email" id="new-user-email" required></div>
+        <div class="form-group">
+            <label for="new-user-role">Ruolo</label>
+            <select id="new-user-role">
+                <option value="dipendente">Dipendente</option>
+                <option value="admin">Amministratore</option>
+            </select>
+        </div>
         <div class="actions"><button type="submit" class="btn">Crea utente</button><a href="#admin-utenti" class="btn sec">Annulla</a></div>
     </form>
 </main>
@@ -749,6 +776,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <a href="#admin-utenti" class="active">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
     <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit">Audit Log</a>
 </nav>
 <main>
     <a href="#admin-utenti" class="back">← Torna agli utenti</a>
@@ -782,6 +810,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
     <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit">Audit Log</a>
 </nav>
 <main>
     <input type="checkbox" id="toggle-nuovo-disp-css" style="display:none;">
@@ -789,7 +818,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <h3 class="title" style="margin-bottom: 0;">Inventario dispositivi</h3>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <label for="toggle-nuovo-disp-css" class="btn small" id="toggle-nuovo-dispositivo" style="cursor:pointer;">+ Nuovo Dispositivo</label>
-            <input type="file" id="excel-file" accept=".xlsx, .xls, .csv, .ods" style="display:none;" onchange="importaExcel()">
+            <input type="file" id="excel-file" accept=".xlsx, .csv, .ods" style="display:none;" onchange="importaExcel()">
             <label for="excel-file" class="btn sec small" style="cursor:pointer;">Importa File</label>
 
             <div class="export-dropdown">
@@ -822,12 +851,17 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                         <option>Stampante</option>
                     </select>
                 </div>
+                <div class="form-group" style="margin-bottom: 12px;"><label for="nd-brand">Produttore (opzionale)</label><input type="text" id="nd-brand" placeholder="es. Dell, Apple"></div>
                 <div class="form-group" style="margin-bottom: 12px;"><label for="nd-model">Modello</label><input type="text" id="nd-model" required></div>
-                <div class="form-group" style="margin-bottom: 12px;"><label for="nd-serial">Seriale</label><input type="text" id="nd-serial"></div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="nd-serial">Seriale</label>
+                    <input type="text" id="nd-serial" placeholder="Lascia vuoto se mancante">
+                </div>
                 <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-stato">Stato</label>
                     <select id="nd-stato">
                         <option>In uso</option>
+                        <option>Da verificare</option>
                         <option>In magazzino</option>
                         <option>In riparazione</option>
                         <option>Dismesso</option>
@@ -854,6 +888,31 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <div class="stat"><b id="inv-stat-rip">-</b><span>Riparazione</span></div>
         <div class="stat"><b id="inv-stat-err">-</b><span>Seriale mancante</span></div>
     </div>
+
+    <form class="toolbar" id="admin-inventario-search-form">
+        <div class="f grow">Cerca nell'inventario<input type="text" id="admin-inv-q" placeholder="nome, modello, seriale, tag, assegnatario..."></div>
+        <div class="f">Categoria
+            <select id="admin-inv-cat">
+                <option value="">Tutte</option>
+                <option>Notebook</option>
+                <option>Smartphone</option>
+                <option>Monitor</option>
+                <option>Tablet</option>
+                <option>Stampante</option>
+            </select>
+        </div>
+        <div class="f">Stato
+            <select id="admin-inv-stato">
+                <option value="">Tutti</option>
+                <option>In uso</option>
+                <option>Da verificare</option>
+                <option>In magazzino</option>
+                <option>In riparazione</option>
+                <option>Dismesso</option>
+            </select>
+        </div>
+        <button type="submit" class="btn small">Filtra</button>
+    </form>
 
     <div class="table-wrap">
     <table>
@@ -882,14 +941,17 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi" class="active">Inventario</a>
     <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit">Audit Log</a>
 </nav>
 <main>
     <a href="#admin-dispositivi" class="back">← Torna all'inventario</a>
     <h3 class="title">Dettaglio dispositivo</h3>
     <div class="panel">
         <dl class="detail" id="admin-detail-content">
+            <dt>Asset Tag</dt><dd id="det-tag">-</dd>
             <dt>Nome</dt><dd id="det-name">-</dd>
             <dt>Categoria</dt><dd id="det-cat">-</dd>
+            <dt>Produttore</dt><dd id="det-brand">-</dd>
             <dt>Stato</dt><dd id="det-status">-</dd>
             <dt>Modello</dt><dd id="det-model">-</dd>
             <dt>Seriale</dt><dd id="det-serial">-</dd>
@@ -916,16 +978,61 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <a href="#admin-utenti">Utenti</a>
     <a href="#admin-dispositivi">Inventario</a>
     <a href="#admin-notifiche" class="active">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit">Audit Log</a>
 </nav>
 <main>
     <h3 class="title">Centro notifiche</h3>
     <div id="admin-notifiche-container">
-        <!-- Elementi div.notif caricati da background poller JS -->
+        <!-- Elementi div.notif caricati via JS -->
+    </div>
+</main>
+</section>
+
+<!-- ====================================================================
+     PAGINA 14 - AREA ADMIN: registro audit (#admin-audit)
+     ==================================================================== -->
+<section class="page" id="admin-audit">
+<header class="admin" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h1 style="font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+            NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
+        </h1>
+    </div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+</header>
+<nav>
+    <a href="#admin-utenti">Utenti</a>
+    <a href="#admin-dispositivi">Inventario</a>
+    <a href="#admin-notifiche">Notifiche<span class="badge admin-notif-badge"></span></a>
+    <a href="#admin-audit" class="active">Audit Log</a>
+</nav>
+<main>
+    <h3 class="title">Registro Audit</h3>
+    <form class="toolbar" id="admin-audit-search-form">
+        <div class="f grow">Utente (actor)<input type="text" id="audit-filter-actor" placeholder="es. admin, mario..."></div>
+        <div class="f">Azione<input type="text" id="audit-filter-action" placeholder="es. LOGIN, CREATE_ASSET..."></div>
+        <div class="f">Entità
+            <select id="audit-filter-entity">
+                <option value="">Tutte</option>
+                <option value="User">User</option>
+                <option value="Asset">Asset</option>
+                <option value="Notification">Notification</option>
+            </select>
+        </div>
+        <button type="submit" class="btn small">Filtra</button>
+    </form>
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Data e ora</th><th>Utente</th><th>Azione</th><th>Entità</th><th>ID</th><th>Dettagli</th></tr></thead>
+        <tbody id="admin-audit-list">
+            <!-- Righe caricate via JS -->
+        </tbody>
+    </table>
     </div>
 </main>
 </section>
 
 <!-- Inclusione dello script JS esterno principale -->
-<script src="/js/main.js"></script>
+<script src="/js/main.js?v=2"></script>
 </body>
 </html>
