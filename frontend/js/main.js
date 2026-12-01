@@ -1335,36 +1335,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-
-    const reqDispForm = document.getElementById('form-richiesta-dispositivo');
-    if (reqDispForm) {
-        reqDispForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const cat = document.getElementById('req-disp-cat').value;
-            const model = document.getElementById('req-disp-model').value.trim();
-            try {
-                const res = await apiFetch('/notifications', {
-                    method: 'POST',
-                    body: JSON.stringify({ type: 'Richiesta Dispositivo', message: `Richiesta ${cat}: ${model}` })
-                });
-                if (res.status === 404 || res.status === 405) {
-                    showBoxMessage('req-disp-msg', 'Invio richieste dispositivo non ancora attivo sul server.', 'warn');
-                    return;
-                }
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) {
-                    showBoxMessage('req-disp-msg', data.error || 'Errore nell\'invio della richiesta.', 'error');
-                    return;
-                }
-                const idEl = document.getElementById('res-disp-id');
-                if (idEl && data.id) idEl.textContent = `RD-${data.id}`;
-                const toggle = document.getElementById('richiesta-dispositivo-sent');
-                if (toggle) toggle.checked = true;
-            } catch (err) {
-                showBoxMessage('req-disp-msg', 'Errore di connessione al server.', 'error');
-            }
-        });
-    }
 });
 
 // Esportazione file (GET /assets/export?format=...)
