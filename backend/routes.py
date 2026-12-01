@@ -56,6 +56,9 @@ api_bp = Blueprint('api', __name__)
 # Stati ammessi per i dispositivi (coerenti con interfaccia e regole di inventario)
 ALLOWED_ASSET_STATUSES = {'In uso', 'In magazzino', 'In riparazione', 'Dismesso', 'Da verificare'}
 
+# Tipologie consentite per le richieste inviate direttamente dai dipendenti su POST /notifications
+ALLOWED_USER_NOTIFICATION_TYPES = {'Cambio Credenziali', 'Richiesta Dispositivo'}
+
 
 @api_bp.before_request
 def enforce_password_change():
@@ -65,6 +68,7 @@ def enforce_password_change():
     exempt_endpoints = {
         'api.login',
         'api.activate_account',
+        'api.forgot_password',
         'api.change_password_route',
         'api.logout_route',
         'api.health_check',
@@ -161,8 +165,61 @@ def login():
         "message": "Login effettuato",
         "access_token": access_token,
         "refresh_token": refresh_token,
+        "username": user.username,
+        "full_name": user.full_name,
         "role": user.role,
         "must_change_password": user.must_change_password
+    }), 200
+
+
+@api_bp.route('/auth/forgot-password', methods=['POST'])
+@limiter.limit("5 per minute")
+def forgot_password():
+    # Endpoint pubblico per segnalare all'amministratore uno smarrimento password.
+    # Mantiene la protezione anti-enumerazione rispondendo sempre 200 con messaggio generico.
+    data = request.get_json(silent=True) or {}
+    identifier = (data.get('username') or '').strip()
+    reason = (data.get('reason') or '').strip()[:180]
+
+    if not identifier:
+        return jsonify({"error": "Inserisci username o email."}), 400
+
+    user = User.query.filter(
+        or_(User.username == identifier, User.email == identifier)
+    ).first()
+
+    if user:
+        # Evita di creare notifiche duplicate se ne esiste già una aperta per questo utente
+        existing = Notification.query.filter_by(
+            user_id=user.id,
+            type="Recupero Password",
+            status="aperta"
+        ).first()
+
+        if not existing:
+            msg = f"Richiesta recupero password per {user.username}"
+            if reason:
+                msg = f"{msg}: {reason}"
+
+            db.session.add(Notification(
+                type="Recupero Password",
+                message=msg[:255],
+                priority="alta",
+                asset_id=None,
+                user_id=user.id,
+                status="aperta"
+            ))
+            db.session.add(AuditLog(
+                actor_user_id=user.id,
+                action="FORGOT_PASSWORD_REQUEST",
+                entity_type="User",
+                entity_id=user.id,
+                after_json=json.dumps({"username": user.username})
+            ))
+            db.session.commit()
+
+    return jsonify({
+        "message": "Richiesta inviata. Se l'utenza esiste, l'amministratore gestirà il reset."
     }), 200
 
 
@@ -874,7 +931,8 @@ def create_asset():
 def update_asset(asset_id):
     # Modifica un dispositivo esistente con controllo duplicati seriale (409),
     # riassegnazione riservata all'Admin, apertura notifica se il seriale viene rimosso
-    # o risoluzione automatica se inserito dall'Admin, e audit log completo (before/after).
+    # o se il dipendente segnala cessato utilizzo (stopped_using), risoluzione automatica
+    # se il seriale viene inserito dall'Admin, e audit log completo (before/after).
     data = request.get_json() or {}
     asset = db.session.get(Asset, asset_id)
     if not asset:
@@ -981,11 +1039,33 @@ def update_asset(asset_id):
         asset.serial_missing = False
         asset.status = new_status
 
-        # Risoluzione automatica della notifica aperta quando l'Admin inserisce il seriale
+        # Risoluzione automatica della notifica aperta per seriale mancante quando l'Admin inserisce il seriale
         if role == 'admin':
-            notifica = Notification.query.filter_by(asset_id=asset.id, status="aperta").first()
+            notifica = Notification.query.filter_by(
+                asset_id=asset.id,
+                type="Seriale Mancante",
+                status="aperta"
+            ).first()
             if notifica:
                 notifica.mark_as_resolved(current_user)
+
+    # Se l'utente segnala che ha smesso di usare il dispositivo, apre notifica per l'Admin (senza duplicati)
+    if bool(data.get('stopped_using', False)):
+        existing_stop = Notification.query.filter_by(
+            asset_id=asset.id,
+            type="Cessato Utilizzo",
+            status="aperta"
+        ).first()
+        if not existing_stop:
+            msg_stop = f"L'utente {current_user.username} ha segnalato la fine utilizzo di {asset.name}."
+            db.session.add(Notification(
+                type="Cessato Utilizzo",
+                message=msg_stop[:255],
+                priority="normale",
+                asset_id=asset.id,
+                user_id=current_user_id,
+                status="aperta"
+            ))
 
     db.session.commit()
     after_snapshot = asset.to_dict()
@@ -1055,21 +1135,88 @@ def get_notifications():
     return jsonify([n.to_dict() for n in notifiche]), 200
 
 
+@api_bp.route('/notifications', methods=['POST'])
+@jwt_required()
+def create_notification():
+    # Consente a qualsiasi utente autenticato di inviare richieste controllate all'Admin
+    # (solo tipi in whitelist: 'Cambio Credenziali', 'Richiesta Dispositivo').
+    data = request.get_json(silent=True) or {}
+    notif_type = (data.get('type') or '').strip()
+    message = (data.get('message') or '').strip()
+    asset_id = data.get('asset_id')
+
+    if notif_type not in ALLOWED_USER_NOTIFICATION_TYPES:
+        return jsonify({
+            "error": "Tipo notifica non valido. Valori ammessi: Cambio Credenziali, Richiesta Dispositivo."
+        }), 400
+
+    if not message:
+        return jsonify({"error": "Il messaggio della richiesta è obbligatorio."}), 400
+
+    current_user_id = int(get_jwt_identity())
+    role = get_jwt().get("role")
+    current_user = db.session.get(User, current_user_id)
+    if not current_user:
+        return jsonify({"error": "Utente non valido."}), 401
+
+    if asset_id is not None:
+        asset = db.session.get(Asset, int(asset_id))
+        if not asset:
+            return jsonify({"error": "Dispositivo non trovato."}), 404
+        is_owner = (asset.assigned_user_id == current_user.id) or (asset.assigned_to == current_user.username)
+        if role != 'admin' and not is_owner:
+            return jsonify({"error": "Non hai i permessi per associare questo dispositivo."}), 403
+
+    nuova_notifica = Notification(
+        type=notif_type,
+        message=message[:255],
+        priority="alta" if notif_type == "Cambio Credenziali" else "normale",
+        asset_id=int(asset_id) if asset_id is not None else None,
+        user_id=current_user_id,
+        status="aperta"
+    )
+    db.session.add(nuova_notifica)
+    db.session.commit()
+
+    # --- AUDIT LOG: Registriamo la richiesta aperta dall'utente ---
+    db.session.add(AuditLog(
+        actor_user_id=current_user_id,
+        action="CREATE_NOTIFICATION",
+        entity_type="Notification",
+        entity_id=nuova_notifica.id,
+        after_json=json.dumps(nuova_notifica.to_dict())
+    ))
+    db.session.commit()
+
+    return jsonify({
+        "message": "Richiesta inviata all'amministratore.",
+        "id": nuova_notifica.id,
+        "notification": nuova_notifica.to_dict()
+    }), 201
+
+
 @api_bp.route('/notifications/<int:notif_id>/resolve', methods=['PUT'])
 @admin_required
 def resolve_notification(notif_id):
     # Segna una notifica come risolta dall'Admin.
     # Supporta sia chiamate senza body, sia payload opzionali dal frontend con
-    # { "action": "approvata"|"rifiutata", "serial_number": "..." } per completare direttamente il seriale mancante sull'asset associato.
+    # { "action": "approvata"|"rifiutata", "serial_number": "..." } per completare
+    # direttamente il seriale mancante oppure sganciare l'asset in caso di "Cessato Utilizzo".
     notifica = db.session.get(Notification, notif_id)
     if not notifica:
         return jsonify({"error": "Notifica non trovata"}), 404
+
+    if notifica.status != 'aperta':
+        return jsonify({"error": "La notifica è già stata gestita."}), 400
 
     current_user_id = int(get_jwt_identity())
     current_user = db.session.get(User, current_user_id)
     data = request.get_json(silent=True) or {}
 
     action = data.get('action')
+    if action is not None and action not in ('approvata', 'rifiutata'):
+        return jsonify({"error": "Azione non valida. Valori ammessi: approvata, rifiutata."}), 400
+
     serial_number = data.get('serial_number')
     if isinstance(serial_number, str):
         serial_number = serial_number.strip() or None
@@ -1098,8 +1245,25 @@ def resolve_notification(notif_id):
             after_json=json.dumps(notifica.asset.to_dict())
         ))
 
+    # Se è una segnalazione di cessato utilizzo approvata, sgancia il dispositivo in magazzino
+    if notifica.type == "Cessato Utilizzo" and action == "approvata" and notifica.asset:
+        before_asset = notifica.asset.to_dict()
+        notifica.asset.assigned_user_id = None
+        notifica.asset.assigned_to = None
+        notifica.asset.status = "In magazzino"
+
+        db.session.add(AuditLog(
+            actor_user_id=current_user_id,
+            action="UNASSIGN_ASSET",
+            entity_type="Asset",
+            entity_id=notifica.asset.id,
+            before_json=json.dumps(before_asset),
+            after_json=json.dumps(notifica.asset.to_dict())
+        ))
+
     before_notif = notifica.to_dict()
-    notifica.mark_as_resolved(current_user)
+    final_status = action if action in ('approvata', 'rifiutata') else 'risolta'
+    notifica.mark_as_resolved(current_user, status=final_status)
     db.session.commit()
 
     # --- AUDIT LOG: Registriamo la risoluzione della notifica ---
@@ -1113,7 +1277,7 @@ def resolve_notification(notif_id):
     ))
     db.session.commit()
 
-    return jsonify({"message": "Notifica risolta"}), 200
+    return jsonify({"message": "Notifica risolta", "status": notifica.status}), 200
 
 
 # =====================================================================
