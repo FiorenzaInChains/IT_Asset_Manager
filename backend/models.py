@@ -156,19 +156,19 @@ class Notification(db.Model):
 
     # Identificativo univoco della notifica
     id = db.Column(db.Integer, primary_key=True)
-    type = db.Column(db.String(50), nullable=False, index=True)       # Es. 'Seriale Mancante'
+    type = db.Column(db.String(50), nullable=False, index=True)       # Es. 'Seriale Mancante', 'Cessato Utilizzo'
     message = db.Column(db.String(255), nullable=False)
     priority = db.Column(db.String(20), nullable=False, default="normale")
 
-    # Collegamento all'Asset che ha generato la segnalazione
-    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=False)
+    # Collegamento opzionale all'Asset (nullable=True per richieste credenziali, recupero password o nuovi beni)
+    asset_id = db.Column(db.Integer, db.ForeignKey('assets.id'), nullable=True)
     asset = db.relationship('Asset', backref=db.backref('notifications'))
 
     # Collegamento all'Utente che ha aperto/generato la notifica
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     user = db.relationship('User', foreign_keys=[user_id], backref=db.backref('notifications_created'))
 
-    # Stato ('aperta' o 'risolta') e timestamp di creazione/risoluzione
+    # Stato ('aperta', 'risolta', 'approvata' o 'rifiutata') e timestamp di creazione/risoluzione
     status = db.Column(db.String(20), nullable=False, default='aperta', index=True)
     created_at = db.Column(db.DateTime, default=utcnow_naive)
     resolved_at = db.Column(db.DateTime, nullable=True)
@@ -180,9 +180,9 @@ class Notification(db.Model):
     def __repr__(self):
         return f'<Notification {self.type} - Asset {self.asset_id} - {self.status}>'
 
-    # Segna la notifica come risolta registrando chi l'ha chiusa e quando
-    def mark_as_resolved(self, user):
-        self.status = 'risolta'
+    # Segna la notifica come risolta registrando esito, chi l'ha chiusa e quando
+    def mark_as_resolved(self, user, status='risolta'):
+        self.status = status if status in ('approvata', 'rifiutata', 'risolta') else 'risolta'
         self.resolved_at = utcnow_naive()
         self.resolver_by_id = user.id
 
@@ -281,7 +281,8 @@ class AuditLog(db.Model):
 
     def __repr__(self):
         return f'<AuditLog {self.action} by {self.actor_user_id}>'
-    
+
+
 # =====================================================================
 # PROTEZIONE IMMUTABILITÀ AUDIT LOG (Specifiche sezione 8)
 # =====================================================================

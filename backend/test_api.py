@@ -228,7 +228,8 @@ class TestActivate:
         payload = {"username": username, "code": code, "password": "Pass!12345"}
         assert client.post(url("/auth/activate"), json=payload).status_code == 200
         assert client.post(url("/auth/activate"), json=payload).status_code == 400
-        
+
+
 class TestSecurityAndSessions:
     def test_activate_password_debole_rifiutata(self, client, admin_token):
         username, _, code = create_user(client, admin_token)
@@ -483,7 +484,7 @@ class TestAssets:
         assert resp.status_code == 200
         after = next(n for n in notifs() if n["id"] == before["id"])
         assert after != before  # la notifica e' stata chiusa/aggiornata
-        
+
     def test_get_asset_dettaglio_e_permessi(self, client, admin_token, employee):
         emp_user, emp_token = employee
         asset_mio = new_asset(assigned_to=emp_user)
@@ -532,7 +533,7 @@ class TestAssets:
         assert find_asset(client, admin_token, asset["serial_number"])["assigned_to"] == "admin"
 
         logs = client.get(url("/audit-logs?action=REASSIGN_ASSET"), headers=auth(admin_token)).get_json()
-        assert any(l["entity_id"] == asset_id and l["before"] and l["details"] for l in logs)
+        assert any(log["entity_id"] == asset_id and log["before"] and log["details"] for log in logs)
 
     def test_delete_asset_admin_e_divieto_dipendente(self, client, admin_token, employee):
         emp_user, emp_token = employee
@@ -687,7 +688,8 @@ class TestExport:
     def test_formato_non_valido(self, client, admin_token):
         resp = client.get(url("/assets/export?format=exe"), headers=auth(admin_token))
         assert resp.status_code in (200, 400)
-        
+
+
 # =====================================================================
 # 6. PERMESSI DI RUOLO (403) E CASI LIMITE AGGIUNTIVI
 # =====================================================================
@@ -801,7 +803,7 @@ class TestRolePermissionsAndEdgeCases:
         l_data = logs_page.get_json()
         assert len(l_data["items"]) <= 5
         assert l_data["total"] >= 1
-        
+
     def test_health_check_ok(self, client):
         # Verifica che /health risponda 200 e confermi la connessione al database
         resp = client.get(url("/health"))
@@ -842,3 +844,98 @@ class TestRolePermissionsAndEdgeCases:
             with pytest.raises(ValueError, match="immutabili"):
                 db.session.commit()
             db.session.rollback()
+
+
+# =====================================================================
+# 7. ALLINEAMENTO FRONTEND (NOTIFICHE UTENTE, FORGOT PASSWORD, CESSATO UTILIZZO)
+# =====================================================================
+
+class TestFrontendAlignmentEndpoints:
+    def test_login_include_username_e_full_name(self, client, admin_token):
+        # Verifica che POST /login esponga username e full_name per il pannello frontend
+        resp = client.post(url("/login"), json={"username": ADMIN_USERNAME, "password": ADMIN_PASSWORD})
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["username"] == ADMIN_USERNAME
+        assert data["full_name"]
+
+    def test_forgot_password_anti_enumerazione_e_notifica_senza_asset(self, client, admin_token, employee):
+        # Utente inesistente ed esistente devono ricevere lo stesso 200 generico
+        emp_user, _ = employee
+        no_user = client.post(url("/auth/forgot-password"), json={"username": f"nope_{uid()}", "reason": "Persa"})
+        ok_user = client.post(url("/auth/forgot-password"), json={"username": emp_user, "reason": "Persa"})
+        assert no_user.status_code == 200
+        assert ok_user.status_code == 200
+        assert no_user.get_json() == ok_user.get_json()
+
+        # Per l'utente reale deve risultare aperta una notifica "Recupero Password" con asset_id=None
+        notifs = client.get(url("/notifications?status=aperta"), headers=auth(admin_token)).get_json()
+        match = next(n for n in notifs if n["type"] == "Recupero Password" and n["created_by"] == emp_user)
+        assert match["asset_id"] is None
+        assert match["asset_name"] is None
+
+    def test_post_notifications_dipendente_whitelist_e_validazione(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+
+        # Senza token -> 401
+        assert client.post(url("/notifications"), json={"type": "Cambio Credenziali", "message": "Help"}).status_code == 401
+
+        # Tipo fuori whitelist -> 400
+        bad = client.post(
+            url("/notifications"),
+            json={"type": "Seriale Mancante", "message": "Finto"},
+            headers=auth(emp_token)
+        )
+        assert bad.status_code == 400
+
+        # Richiesta valida dal dipendente -> 201 con id
+        ok = client.post(
+            url("/notifications"),
+            json={"type": "Richiesta Dispositivo", "message": "Richiesta Notebook: ThinkPad T14"},
+            headers=auth(emp_token)
+        )
+        assert ok.status_code == 201
+        notif_id = ok.get_json()["id"]
+        assert notif_id
+
+        notifs = client.get(url("/notifications?status=aperta"), headers=auth(admin_token)).get_json()
+        assert any(n["id"] == notif_id and n["created_by"] == emp_user for n in notifs)
+
+    def test_stopped_using_apre_notifica_e_approvazione_sgancia_asset(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+        asset = new_asset(assigned_to=emp_user, name=f"Stop-{uid()}")
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        # Il dipendente segnala cessato utilizzo (due volte di fila -> una sola notifica aperta)
+        for _ in range(2):
+            resp_put = client.put(
+                url(f"/assets/{asset_id}"),
+                json={**asset, "stopped_using": True},
+                headers=auth(emp_token)
+            )
+            assert resp_put.status_code == 200
+
+        notifs = client.get(url("/notifications?status=aperta"), headers=auth(admin_token)).get_json()
+        stop_notifs = [n for n in notifs if n["asset_id"] == asset_id and n["type"] == "Cessato Utilizzo"]
+        assert len(stop_notifs) == 1
+        notif_id = stop_notifs[0]["id"]
+
+        # L'admin approva -> l'asset torna in magazzino senza assegnatario e la notifica non è più riapribile
+        resolve_resp = client.put(
+            url(f"/notifications/{notif_id}/resolve"),
+            json={"action": "approvata"},
+            headers=auth(admin_token)
+        )
+        assert resolve_resp.status_code == 200
+        assert resolve_resp.get_json()["status"] == "approvata"
+
+        updated_asset = client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).get_json()
+        assert updated_asset["assigned_to"] is None
+        assert updated_asset["status"] == "In magazzino"
+
+        # Risoluzione doppia bloccata (400)
+        assert client.put(
+            url(f"/notifications/{notif_id}/resolve"),
+            json={"action": "rifiutata"},
+            headers=auth(admin_token)
+        ).status_code == 400
