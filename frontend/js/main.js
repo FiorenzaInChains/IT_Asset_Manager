@@ -1381,7 +1381,7 @@ async function esportaFile(formato) {
 }
 window.esportaFile = esportaFile;
 
-// Importazione file (POST /assets/import)
+// Importazione file con Pre-validazione preventiva (POST /assets/import)
 async function importaExcel() {
     const fileInput = document.getElementById('excel-file');
     const msgDiv = document.getElementById('import-message');
@@ -1401,11 +1401,46 @@ async function importaExcel() {
     formData.append('file', file);
 
     if (msgDiv) {
-        msgDiv.textContent = 'Importazione in corso...';
+        msgDiv.textContent = 'Controllo preventivo del file in corso...';
         msgDiv.style.color = 'var(--text-main)';
     }
 
     try {
+        // PASSO 1: Pre-validazione preventiva senza salvare nulla (dry_run=true)
+        const checkRes = await apiFetch('/assets/import?dry_run=true', {
+            method: 'POST',
+            body: formData
+        });
+        const checkData = await checkRes.json().catch(() => ({}));
+
+        if (!checkRes.ok) {
+            throw new Error(checkData.error || 'Errore durante la lettura del file.');
+        }
+
+        // Se sono stati riscontrati errori su utenti, campi o seriali:
+        if (checkData.errori_count > 0) {
+            const anteprima = checkData.errori.slice(0, 4).join('\n• ');
+            const altri = checkData.errori_count > 4 ? `\n• ...e altri ${checkData.errori_count - 4} errori.` : '';
+
+            const conferma = confirm(
+                `ATTENZIONE: Trovate ${checkData.errori_count} righe con errori su ${checkData.totale_righe} totali:\n\n• ` +
+                anteprima + altri +
+                `\n\nVuoi procedere comunque importando solo le ${checkData.righe_valide} righe corrette?`
+            );
+
+            if (!conferma) {
+                if (msgDiv) {
+                    msgDiv.textContent = `Importazione annullata. Correggi i ${checkData.errori_count} errori nel file e riprova.`;
+                    msgDiv.style.color = 'var(--warn-fg)';
+                }
+                fileInput.value = '';
+                return;
+            }
+        }
+
+        // PASSO 2: Importazione effettiva
+        if (msgDiv) msgDiv.textContent = 'Importazione in corso...';
+
         const res = await apiFetch('/assets/import', {
             method: 'POST',
             body: formData
@@ -1427,13 +1462,19 @@ async function importaExcel() {
         fileInput.value = '';
         loadAdminInventory();
         updateNotificationBadges();
+
     } catch (err) {
         if (msgDiv) {
             msgDiv.textContent = err.message || 'Errore durante l\'importazione.';
             msgDiv.style.color = 'var(--danger-fg)';
         }
+        fileInput.value = '';
     } finally {
-        if (msgDiv) setTimeout(() => { msgDiv.textContent = ''; }, 4000);
+        if (msgDiv) {
+            setTimeout(() => {
+                if (msgDiv.textContent.includes('successo')) msgDiv.textContent = '';
+            }, 5000);
+        }
     }
 }
 window.importaExcel = importaExcel;

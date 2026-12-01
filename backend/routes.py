@@ -1342,6 +1342,7 @@ def get_audit_logs():
 @admin_required
 def import_assets():
     # Importa dispositivi in blocco da file .xlsx, .csv o .ods
+    # Supporta il controllo preventivo tramite ?dry_run=true senza scrivere sul database
     if 'file' not in request.files:
         return jsonify({"error": "Nessun file"}), 400
 
@@ -1361,9 +1362,12 @@ def import_assets():
     if not filename.endswith(('.xlsx', '.csv', '.ods')):
         return jsonify({"error": "Formati supportati: .xlsx, .csv, .ods"}), 400
 
+    is_dry_run = request.args.get('dry_run', 'false').lower() in ('true', '1')
+
     try:
         current_user_id = int(get_jwt_identity())
         righe_importate = 0
+        totale_righe_lette = 0
         errori = []
         seen_serials = set()  # Controlla duplicati anche all'interno dello stesso file
         missing_serial_assets = []
@@ -1380,14 +1384,21 @@ def import_assets():
         # Cast esplicito al tipo stringa prima di fillna('') per azzerare i warning di Pandas
         df = df.astype("string").fillna('')
 
+        # Carica gli utenti attivi censiti a sistema per validazione rapida
+        utenti_attivi = {
+            u.username.lower(): u
+            for u in User.query.filter_by(is_active=True).all()
+        }
+
         for index, row in df.iterrows():
+            totale_righe_lette += 1
             try:
                 name = str(row.iloc[0]).strip()
                 asset_type = str(row.iloc[1]).strip()
                 model = str(row.iloc[2]).strip()
                 serial = str(row.iloc[3]).strip() if str(row.iloc[3]).strip() != '' else None
                 status = str(row.iloc[4]).strip() if str(row.iloc[4]).strip() != '' else "In uso"
-                assigned_to = str(row.iloc[5]).strip() if len(row) > 5 and str(row.iloc[5]).strip() != '' else "admin"
+                assigned_raw = str(row.iloc[5]).strip() if len(row) > 5 and str(row.iloc[5]).strip() != '' else "admin"
             except IndexError:
                 errori.append(f"Riga {index+2} incompleta. Saltata.")
                 continue
@@ -1399,10 +1410,14 @@ def import_assets():
                 errori.append(f"Riga {index+2} saltata (dati mancanti).")
                 continue
 
-            # Verifica che lo stato letto dal file rientri tra i valori ammessi
-            if status not in ALLOWED_ASSET_STATUSES:
-                errori.append(f"Riga {index+2} saltata (stato non valido: {status}).")
+            # Riconoscimento intelligente dello stato (accetta anche "in uso", "in magazzino", ecc.)
+            status_map = {s.lower(): s for s in ALLOWED_ASSET_STATUSES}
+            if status.lower() not in status_map:
+                errori.append(f"Riga {index+2} saltata (stato non valido: '{status}').")
                 continue
+            
+            # Normalizza automaticamente con la prima lettera maiuscola corretta (es. "In uso")
+            status = status_map[status.lower()]
 
             if serial:
                 if serial in seen_serials or Asset.query.filter_by(serial_number=serial).first():
@@ -1410,23 +1425,45 @@ def import_assets():
                     continue
                 seen_serials.add(serial)
 
-            target_user = User.query.filter_by(username=assigned_to).first() if assigned_to else None
+            # Controllo esistenza dell'utente designato
+            target_user = None
+            if assigned_raw:
+                target_user = utenti_attivi.get(assigned_raw.lower())
+                if not target_user:
+                    errori.append(f"Riga {index+2}: utente assegnatario '{assigned_raw}' non esiste o non è attivo.")
+                    continue
+                assigned_to = target_user.username
+            else:
+                assigned_to = None
 
-            nuovo_asset = Asset(
-                name=name,
-                asset_tag=f"ASSET-IMP-{uuid.uuid4().hex[:8].upper()}",
-                serial_number=serial,
-                serial_missing=(serial is None),
-                asset_type=asset_type,
-                model=model,
-                status="Da verificare" if not serial else status,
-                assigned_user_id=target_user.id if target_user else None,
-                assigned_to=assigned_to
-            )
-            db.session.add(nuovo_asset)
-            if serial is None:
-                missing_serial_assets.append(nuovo_asset)
             righe_importate += 1
+
+            # In caso di simulazione (dry_run), non istanziamo l'asset né scriviamo nel DB
+            if not is_dry_run:
+                nuovo_asset = Asset(
+                    name=name,
+                    asset_tag=f"ASSET-IMP-{uuid.uuid4().hex[:8].upper()}",
+                    serial_number=serial,
+                    serial_missing=(serial is None),
+                    asset_type=asset_type,
+                    model=model,
+                    status="Da verificare" if not serial else status,
+                    assigned_user_id=target_user.id if target_user else None,
+                    assigned_to=assigned_to
+                )
+                db.session.add(nuovo_asset)
+                if serial is None:
+                    missing_serial_assets.append(nuovo_asset)
+
+        # Risposta per il controllo preventivo (dry-run)
+        if is_dry_run:
+            return jsonify({
+                "dry_run": True,
+                "totale_righe": totale_righe_lette,
+                "righe_valide": righe_importate,
+                "errori_count": len(errori),
+                "errori": errori
+            }), 200
 
         db.session.flush()  # Ottiene gli ID generati prima di creare le notifiche
 
