@@ -1,0 +1,6 @@
+# Configurazione condivisa di Ruff (compatibilità Ubuntu, Windows Docker mount e CI)
+exclude = ["migrations"]
+
+[lint]
+# Ignora EXE002: su Windows i mount Docker NTFS espongono i .py come eseguibili (+x)
+ignore = ["EXE002"]
