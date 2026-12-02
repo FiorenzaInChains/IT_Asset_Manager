@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestione Dispositivi - Nexus</title>
 
-    <!-- Icone Google Material Symbols -->
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+    <!-- Icone: nessuna dipendenza esterna (GDPR compliant) -->
 
     <style>
 /* ====================================================================
@@ -390,16 +389,16 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="head-menu">
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
-            <a href="#dipendente" class="active">I miei dispositivi</a>
+            <a href="#dipendente" class="active">▤ I miei dispositivi</a>
             <a href="#richiesta-riparazione">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <main>
-    <h3 class="title">I miei dispositivi</h3>
+    <h3 class="title"><span style="margin-right: 8px;">▤</span>I miei dispositivi</h3>
     <form class="toolbar" id="dipendente-search-form">
         <div class="f grow">Cerca nei miei beni<input type="text" id="dipendente-filter-q" name="q" placeholder="nome, modello, seriale..."></div>
         <div class="f">Categoria
@@ -456,13 +455,13 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="head-menu">
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
-            <a href="#dipendente" class="active">I miei dispositivi</a>
+            <a href="#dipendente" class="active">▤ I miei dispositivi</a>
             <a href="#richiesta-riparazione">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <main>
     <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
@@ -542,13 +541,13 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="head-menu">
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
-            <a href="#dipendente">I miei dispositivi</a>
+            <a href="#dipendente">▤ I miei dispositivi</a>
             <a href="#richiesta-riparazione">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali" class="active">Richiesta cambio credenziali</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <main>
     <h3 class="title">Richiesta cambio credenziali</h3>
@@ -580,13 +579,13 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="head-menu">
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
-            <a href="#dipendente">I miei dispositivi</a>
+            <a href="#dipendente">▤ I miei dispositivi</a>
             <a href="#richiesta-riparazione" class="active">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
         </div>
     </div>
-    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <main>
     <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
@@ -633,8 +632,8 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="who" style="display: flex; align-items: center; gap: 12px;">
         <div class="avatar" style="background:#E5E7EB; color:#111827; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px;" data-user-avatar>AD</div>
         <span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span>
-        <a href="#login" class="btn sec small" onclick="logout()" style="display: flex; align-items: center; gap: 4px; padding: 6px 12px; font-size: 13px;">
-            <span class="material-symbols-outlined" style="font-size: 16px;">logout</span> Esci
+        <a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; font-size: 13px;">
+            <span style="font-size: 15px;">⏻</span> Esci
         </a>
     </div>
 </header>
@@ -652,7 +651,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="panel" style="margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
         <div style="display: flex; align-items: flex-start; gap: 16px;">
             <div style="width: 48px; height: 48px; border-radius: 12px; background: #F3E8FF; color: #7E4D96; display: flex; align-items: center; justify-content: center; border: 1px solid #D9C7F2; flex-shrink: 0;">
-                <span class="material-symbols-outlined" style="font-size: 24px;">admin_panel_settings</span>
+                <span style="font-size: 24px;">⚙</span>
             </div>
             <div>
                 <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -669,13 +668,13 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <summary>
             <div>
                 <h4 style="font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
-                    <span class="material-symbols-outlined" style="color: var(--lilac-dark); font-size: 20px;">analytics</span>
+                    <span style="color: var(--lilac-dark); font-size: 20px;">📊</span>
                     Utenti e Sicurezza 
                     <span style="font-size: 11px; background: #F3E8FF; color: #7E4D96; padding: 2px 8px; border-radius: 99px; font-weight: 600;">4 indicatori attivi</span>
                 </h4>
                 <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Sintesi in tempo reale sullo stato conformità dell'intera flotta e utenze</p>
             </div>
-            <span class="material-symbols-outlined chevron-icon">expand_more</span>
+            <span class="chevron-icon" style="display:inline-block;">▾</span>
         </summary>
         <div class="accordion-body">
             <div class="stats" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 0;">
@@ -707,7 +706,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <summary>
             <div style="display: flex; align-items: center; gap: 16px;">
                 <div style="width: 44px; height: 44px; border-radius: 10px; background: #ECFDF5; color: #047857; display: flex; align-items: center; justify-content: center; border: 1px solid #A7F3D0;">
-                    <span class="material-symbols-outlined">badge</span>
+                    <span>👤</span>
                 </div>
                 <div>
                     <h4 style="font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
@@ -717,7 +716,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                     <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">Tabella analitica con audit credenziali, permessi e dispositivi vincolati</p>
                 </div>
             </div>
-            <span class="material-symbols-outlined chevron-icon">expand_more</span>
+            <span class="chevron-icon" style="display:inline-block;">▾</span>
         </summary>
         <div class="accordion-body">
             <div id="admin-utenti-action-msg" class="msg" style="display:none;"></div>
@@ -744,7 +743,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
-    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
@@ -785,7 +784,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
-    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti" class="active">Utenti</a>
@@ -819,7 +818,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
-    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
@@ -988,7 +987,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
-    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
@@ -1026,7 +1025,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
-    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
@@ -1052,7 +1051,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             NEXUS <span style="font-weight: 400; color: var(--text-muted); font-size: 14px;">· Admin Dashboard</span>
         </h1>
     </div>
-    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+    <div class="who"><div class="avatar" style="background:#E5E7EB; color:#111827" data-user-avatar>AD</div><span style="font-weight: 600; font-size: 14px;" data-user-name>admin</span><a href="#login" class="btn sec small" onclick="logout()" style="display: inline-flex; align-items: center; gap: 4px;"><span style="font-size: 15px;">⏻</span> Esci</a></div>
 </header>
 <nav>
     <a href="#admin-utenti">Utenti</a>
