@@ -1,5 +1,5 @@
 // ====================================================================
-// NEXUS DEVICE HUB - MAIN JAVASCRIPT LOGIC (ALLINEATO A routes.py)
+// NEXUS DEVICE HUB - MAIN JAVASCRIPT LOGIC (ALLINEATO A routes.py + COOKIE HTTPONLY & CSRF)
 // ====================================================================
 
 console.log("Nexus JS: Avviato correttamente");
@@ -16,6 +16,16 @@ function escapeHtml(value) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function getCookie(name) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
+function hasCookieSession() {
+    return Boolean(getCookie('csrf_access_token') || getCookie('csrf_refresh_token'));
 }
 
 function getStoredUser() {
@@ -289,6 +299,7 @@ function showBoxMessage(elOrId, text, type = 'info') {
 }
 
 function clearSession() {
+    // Pulizia dati UI locali (nessun token JWT viene salvato in localStorage)
     localStorage.removeItem('nexus_token');
     localStorage.removeItem('nexus_refresh_token');
     localStorage.removeItem('nexus_user');
@@ -296,29 +307,21 @@ function clearSession() {
     sessionStorage.removeItem('nexus_selected_asset_id');
 }
 
-// Rinnovo automatico JWT tramite refresh_token (token rotation)
+// Rinnovo automatico sessione tramite refresh_token HttpOnly + CSRF (token rotation)
 async function refreshAccessToken() {
     if (refreshPromise) return refreshPromise;
 
-    const refreshToken = localStorage.getItem('nexus_refresh_token');
-    if (!refreshToken) return false;
+    const csrfRefresh = getCookie('csrf_refresh_token');
+    if (!csrfRefresh) return false;
 
     refreshPromise = (async () => {
         try {
             const res = await fetch('/auth/refresh', {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${refreshToken}` }
+                credentials: 'same-origin',
+                headers: { 'X-CSRF-TOKEN': csrfRefresh }
             });
-            if (!res.ok) return false;
-
-            const data = await res.json();
-            if (!data.access_token) return false;
-
-            localStorage.setItem('nexus_token', data.access_token);
-            if (data.refresh_token) {
-                localStorage.setItem('nexus_refresh_token', data.refresh_token);
-            }
-            return true;
+            return res.ok;
         } catch (e) {
             return false;
         } finally {
@@ -329,23 +332,38 @@ async function refreshAccessToken() {
     return refreshPromise;
 }
 
-// Helper per le chiamate API con JWT automatico, supporto FormData e refresh su 401
+// Helper chiamate API con cookie HttpOnly, protezione CSRF automatica, FormData e refresh su 401
 async function apiFetch(url, options = {}, isRetry = false) {
     const isFormData = options.body instanceof FormData;
+    const method = (options.method || 'GET').toUpperCase();
     const headers = { ...(options.headers || {}) };
 
     if (!isFormData && !headers['Content-Type']) {
         headers['Content-Type'] = 'application/json';
     }
 
-    const token = localStorage.getItem('nexus_token');
-    if (token && !headers['Authorization']) {
-        headers['Authorization'] = `Bearer ${token}`;
+    const isAuthPublic = (
+        url.startsWith('/login')
+        || url.startsWith('/auth/activate')
+        || url.startsWith('/auth/forgot-password')
+        || url.startsWith('/auth/refresh')
+    );
+
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !headers['X-CSRF-TOKEN']) {
+        const csrfToken = url.startsWith('/auth/refresh')
+            ? getCookie('csrf_refresh_token')
+            : getCookie('csrf_access_token');
+        if (csrfToken) {
+            headers['X-CSRF-TOKEN'] = csrfToken;
+        }
     }
 
-    const response = await fetch(url, { ...options, headers });
+    const response = await fetch(url, {
+        ...options,
+        credentials: 'same-origin',
+        headers
+    });
 
-    const isAuthPublic = url.startsWith('/login') || url.startsWith('/auth/activate') || url.startsWith('/auth/refresh');
     if (response.status === 401 && !isRetry && !isAuthPublic) {
         const refreshed = await refreshAccessToken();
         if (refreshed) {
@@ -353,8 +371,17 @@ async function apiFetch(url, options = {}, isRetry = false) {
             if (!isFormData && !retryHeaders['Content-Type']) {
                 retryHeaders['Content-Type'] = 'application/json';
             }
-            retryHeaders['Authorization'] = `Bearer ${localStorage.getItem('nexus_token')}`;
-            return fetch(url, { ...options, headers: retryHeaders });
+            if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+                const freshCsrf = getCookie('csrf_access_token');
+                if (freshCsrf) {
+                    retryHeaders['X-CSRF-TOKEN'] = freshCsrf;
+                }
+            }
+            return fetch(url, {
+                ...options,
+                credentials: 'same-origin',
+                headers: retryHeaders
+            });
         }
 
         clearSession();
@@ -436,15 +463,11 @@ async function updateNotificationBadges() {
     });
 }
 
-// Logout lato server + pulizia locale
+// Logout lato server (revoca token + cancellazione cookie HttpOnly) + pulizia locale
 async function logout() {
-    const token = localStorage.getItem('nexus_token') || localStorage.getItem('nexus_refresh_token');
-    if (token) {
+    if (hasCookieSession() || getStoredUser()) {
         try {
-            await fetch('/auth/logout', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            await apiFetch('/auth/logout', { method: 'POST' });
         } catch (e) {}
     }
     clearSession();
@@ -472,17 +495,17 @@ window.addEventListener('click', (e) => {
 function handleRouting() {
     const hash = window.location.hash || '#login';
     const user = getStoredUser();
-    const token = localStorage.getItem('nexus_token');
+    const sessionActive = hasCookieSession();
 
     const publicRoutes = new Set(['#login', '#password-dimenticata', '#attivazione', '#cambio-password']);
 
-    if ((!user || !token) && !publicRoutes.has(hash)) {
+    if ((!user || !sessionActive) && !publicRoutes.has(hash)) {
         window.location.hash = '#login';
         return;
     }
 
     // Cambio password obbligatorio al primo accesso (Admin e Dipendente)
-    if (user && token && user.must_change_password && hash !== '#cambio-password' && hash !== '#login') {
+    if (user && sessionActive && user.must_change_password && hash !== '#cambio-password' && hash !== '#login') {
         window.location.hash = '#cambio-password';
         return;
     }
@@ -761,7 +784,7 @@ async function loadAdminInventory() {
 
         const allDevices = Array.isArray(data) ? data : (data.items || []);
         window.currentAdminDevices = allDevices;
-        syncCategorySelects(allDevices);
+        syncCategorySelects();
 
         const devices = allDevices.filter(d => matchesWarrantyFilter(d, warrantyFilter));
 
@@ -851,7 +874,7 @@ async function openAdminEditDevice(id) {
     const d = devices.find(item => Number(item.id) === Number(id));
     if (!d) return;
 
-    syncCategorySelects(devices);
+    syncCategorySelects();
 
     const toggleCheckbox = document.getElementById('toggle-nuovo-disp-css');
     if (toggleCheckbox) toggleCheckbox.checked = true;
@@ -920,7 +943,7 @@ async function loadEmployeeDevices() {
         if (!res.ok) throw new Error(data.error || 'Impossibile caricare i dispositivi');
 
         const allDevices = Array.isArray(data) ? data : (data.items || []);
-        syncCategorySelects(allDevices);
+        syncCategorySelects();
         window.currentEmployeeDevices = allDevices;
 
         const devices = allDevices.filter(d => matchesWarrantyFilter(d, warrantyFilter));
@@ -1031,7 +1054,7 @@ function openEditDevice(index) {
     const d = devices[index];
     if (!d) return;
 
-    syncCategorySelects(devices);
+    syncCategorySelects();
 
     document.getElementById('dispositivo-form-id').value = d.id || '';
     document.getElementById('dispositivo-form-name').value = d.name || '';
@@ -1241,6 +1264,19 @@ document.addEventListener('DOMContentLoaded', () => {
     bindPasswordStrength('cambio-password-new', 'cambio-password-strength');
     bindPasswordStrength('attivazione-new', 'attivazione-password-strength');
 
+    // Auto-sincronizzazione tra campo seriale e checkbox "Seriale mancante" (area dipendente)
+    const dipSerialInput = document.getElementById('dispositivo-form-serial');
+    const dipMissingCheck = document.getElementById('dispositivo-form-missing');
+    if (dipSerialInput && dipMissingCheck) {
+        dipSerialInput.addEventListener('input', () => {
+            if (dipSerialInput.value.trim()) dipMissingCheck.checked = false;
+        });
+        dipMissingCheck.addEventListener('change', () => {
+            if (dipMissingCheck.checked) dipSerialInput.value = '';
+            checkEmployeeDeviceInUse();
+        });
+    }
+
     const exportMenu = document.getElementById('export-menu');
     if (exportMenu) {
         const links = exportMenu.querySelectorAll('a');
@@ -1255,7 +1291,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Login form (POST /login)
+    // Login form (POST /login con cookie HttpOnly)
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
@@ -1268,7 +1304,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await apiFetch('/login', {
                     method: 'POST',
-                    body: JSON.stringify({ username, password })
+                    body: JSON.stringify({ username, password, use_cookies: true })
                 });
 
                 const data = await res.json().catch(() => ({}));
@@ -1276,10 +1312,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     throw new Error(data.error || 'Credenziali non valide');
                 }
 
-                localStorage.setItem('nexus_token', data.access_token);
-                if (data.refresh_token) {
-                    localStorage.setItem('nexus_refresh_token', data.refresh_token);
-                }
+                // Nessun token salvato in localStorage: i JWT restano protetti nei cookie HttpOnly
+                localStorage.removeItem('nexus_token');
+                localStorage.removeItem('nexus_refresh_token');
 
                 const userInfo = {
                     username: data.username || username,
@@ -1321,7 +1356,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (!localStorage.getItem('nexus_token')) {
+            if (!hasCookieSession()) {
                 showBoxMessage('cambio-password-msg', 'Effettua prima il login con le credenziali iniziali.', 'error');
                 return;
             }
@@ -1329,18 +1364,13 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await apiFetch('/auth/change-password', {
                     method: 'POST',
-                    body: JSON.stringify({ current_password, new_password })
+                    body: JSON.stringify({ current_password, new_password, use_cookies: true })
                 });
                 const data = await res.json().catch(() => ({}));
 
                 if (!res.ok) {
                     showBoxMessage('cambio-password-msg', data.error || 'Errore durante il cambio password.', 'error');
                     return;
-                }
-
-                localStorage.setItem('nexus_token', data.access_token);
-                if (data.refresh_token) {
-                    localStorage.setItem('nexus_refresh_token', data.refresh_token);
                 }
 
                 const user = getStoredUser() || {};
@@ -1526,7 +1556,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!catName) return;
 
             const added = saveCustomCategory(catName);
-            syncCategorySelects(window.currentAdminDevices || []);
+            syncCategorySelects();
             renderCategoriesManager();
 
             if (msg) {
@@ -1698,7 +1728,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Form richieste (predisposti per eventuali nuovi endpoint backend)
+    // Form richieste
     const forgotForm = document.getElementById('forgot-form');
     if (forgotForm) {
         forgotForm.addEventListener('submit', async (e) => {

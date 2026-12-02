@@ -27,7 +27,7 @@ def create_app():
         static_folder=static_dir,
         static_url_path=''
     )
-    # Se l'app gira dietro un reverse proxy / Ingress HTTPS (es. MicroK8s NGINX),
+    # Se l'app gira dietro un reverse proxy / Ingress HTTPS (es. MicroK8s),
     # legge l'IP reale del client da X-Forwarded-For (mantenuto disattivo in locale senza proxy)
     if os.getenv('TRUST_PROXY', 'false').lower() == 'true':
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
@@ -49,25 +49,35 @@ def create_app():
             "Impostala nel file .env o nell'ambiente."
         )
     app.config['JWT_SECRET_KEY'] = jwt_secret
-    
+
     # Scadenze token JWT: access token breve (15 min) e refresh token revocabile (7 giorni)
     app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(minutes=15)
     app.config['JWT_REFRESH_TOKEN_EXPIRES'] = timedelta(days=7)
-    
+
+    # Modalità ibrida: cookie HttpOnly + CSRF per il browser, header Bearer per n8n/API/test
+    app.config['JWT_TOKEN_LOCATION'] = ['cookies', 'headers']
+    # In locale su http://localhost:5000 resta False; su HTTPS in produzione (MicroK8s/AWS) impostare a true
+    app.config['JWT_COOKIE_SECURE'] = os.getenv('JWT_COOKIE_SECURE', 'false').lower() == 'true'
+    app.config['JWT_COOKIE_SAMESITE'] = 'Lax'
+    app.config['JWT_COOKIE_CSRF_PROTECT'] = True
+    app.config['JWT_ACCESS_COOKIE_PATH'] = '/'
+    # Path '/' consente al browser di inviare il refresh cookie e leggere csrf_refresh_token da /login
+    app.config['JWT_REFRESH_COOKIE_PATH'] = '/'
+    app.config['JWT_CSRF_IN_COOKIES'] = True
+
     # Limite massimo di 5 MB per l'upload di file (protezione da DoS)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
-    
+
     # Permette di disattivare il rate limiter (es. nei test)
     app.config['RATELIMIT_ENABLED'] = os.getenv('RATELIMIT_ENABLED', 'true').lower() == 'true'
-    
+
     # Inizializza il Rate Limiter (evita attacchi brute-force sul login)
     limiter.init_app(app)
-    
-    
+
     # Inizializzazione Database e JWT
     db.init_app(app)
-    jwt.init_app(app) 
-    
+    jwt.init_app(app)
+
     # Inizializza Alembic/Flask-Migrate per gestire le migrazioni del database
     Migrate(app, db)
     # -------------------------------
@@ -84,10 +94,8 @@ def create_app():
     def index():
         return redirect(url_for('login_page'))
 
-    # NOTA: Ho rimosso il blocco "with app.app_context(): db.create_all()..."
-    # perché ora le tabelle vengono create e aggiornate tramite Alembic.
-
     return app
+
 
 app = create_app()
 
