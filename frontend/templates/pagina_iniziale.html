@@ -391,6 +391,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
             <a href="#dipendente" class="active">I miei dispositivi</a>
+            <a href="#richiesta-riparazione">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
         </div>
@@ -421,14 +422,23 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <option>Dismesso</option>
             </select>
         </div>
+        <div class="f">Garanzia
+            <select id="dipendente-filter-warranty" name="warranty">
+                <option value="">Tutte</option>
+                <option value="valid">In garanzia</option>
+                <option value="expired">Garanzia scaduta</option>
+                <option value="none">Senza garanzia</option>
+            </select>
+        </div>
         <button type="submit" class="btn">Cerca</button>
         <a href="#dispositivo-form" class="btn sec" onclick="if (window.resetEmployeeDeviceForm) resetEmployeeDeviceForm();">+ Nuovo dispositivo</a>
+        <a href="#richiesta-riparazione" class="btn sec">Richiedi riparazione</a>
     </form>
 
     <div class="table-wrap">
     <table>
         <thead>
-            <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th></th></tr>
+            <tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Garanzia</th><th>Stato</th><th></th></tr>
         </thead>
         <tbody id="dipendente-dispositivi-list">
             <!-- Righe inserite via JS -->
@@ -447,6 +457,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
             <a href="#dipendente" class="active">I miei dispositivi</a>
+            <a href="#richiesta-riparazione">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
         </div>
@@ -460,6 +471,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
     <div class="card" style="padding: 24px; max-width: 800px; margin: 0 auto; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color);">
         <input type="hidden" id="dispositivo-form-id">
         <div id="dispositivo-form-msg" class="msg" style="display:none;"></div>
+        <div id="dispositivo-form-inuse-warning" class="msg" style="display:none;"></div>
 
         <div style="margin-bottom: 16px;">
             <label for="dispositivo-form-name" style="display: block; margin-bottom: 6px; font-weight: 500;">Nome</label>
@@ -531,6 +543,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <h1 tabindex="0">Area Dipendente ▾</h1>
         <div class="nav-drop">
             <a href="#dipendente">I miei dispositivi</a>
+            <a href="#richiesta-riparazione">Richiesta riparazione dispositivo</a>
             <span class="nav-cap">Dettagli account</span>
             <a href="#richiesta-credenziali" class="active">Richiesta cambio credenziali</a>
         </div>
@@ -553,6 +566,54 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         </form>
         <div class="panel result">
             <p><b>Richiesta inviata con successo.</b> ID: <b id="res-cred-id">RC-0007</b>, Stato: <span class="pill warn">In attesa</span></p>
+            <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
+        </div>
+    </div>
+</main>
+</section>
+
+<!-- ====================================================================
+     PAGINA 6B - AREA DIPENDENTE: richiesta riparazione (#richiesta-riparazione)
+     ==================================================================== -->
+<section class="page" id="richiesta-riparazione">
+<header>
+    <div class="head-menu">
+        <h1 tabindex="0">Area Dipendente ▾</h1>
+        <div class="nav-drop">
+            <a href="#dipendente">I miei dispositivi</a>
+            <a href="#richiesta-riparazione" class="active">Richiesta riparazione dispositivo</a>
+            <span class="nav-cap">Dettagli account</span>
+            <a href="#richiesta-credenziali">Richiesta cambio credenziali</a>
+        </div>
+    </div>
+    <div class="who"><div class="avatar" data-user-avatar>LB</div><span data-user-name>l.bianchi</span><a href="#login" class="btn sec small" onclick="logout()">Esci</a></div>
+</header>
+<main>
+    <a href="#dipendente" class="back">← Torna ai miei dispositivi</a>
+    <h3 class="title">Richiesta riparazione dispositivo</h3>
+    <div class="req-block">
+        <input type="checkbox" id="richiesta-riparazione-sent" class="sent-toggle">
+        <form class="panel" id="form-richiesta-riparazione">
+            <div class="msg info">Seleziona il dispositivo guasto e descrivi il problema. L'amministratore riceverà una notifica e, accettandola, imposterà il dispositivo nell'inventario con stato «In riparazione».</div>
+            <div id="req-rip-msg" class="msg" style="display:none;"></div>
+            <div id="req-rip-device-status-msg" class="msg" style="display:none;"></div>
+            <div class="form-group">
+                <label for="req-rip-asset">Dispositivo</label>
+                <select id="req-rip-asset" required>
+                    <option value="">-- Seleziona un dispositivo --</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="req-rip-reason">Descrizione problema / guasto</label>
+                <textarea id="req-rip-reason" rows="3" placeholder="Descrivi il difetto riscontrato..." required></textarea>
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn">Invia richiesta di riparazione</button>
+                <a href="#dipendente" class="btn sec">Annulla</a>
+            </div>
+        </form>
+        <div class="panel result">
+            <p><b>Richiesta di riparazione inviata!</b> ID: <b id="res-rip-id">RR-0001</b>, Stato: <span class="pill warn">In attesa di accettazione</span></p>
             <div class="actions" style="margin-top:15px"><a href="#dipendente" class="btn">Torna ai dispositivi</a></div>
         </div>
     </div>
@@ -772,6 +833,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <h3 class="title" style="margin-bottom: 0;">Inventario dispositivi</h3>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <label for="toggle-nuovo-disp-css" class="btn small" id="toggle-nuovo-dispositivo" style="cursor:pointer;">+ Nuovo Dispositivo</label>
+            <button type="button" class="btn sec small" id="btn-toggle-categoria" onclick="toggleAddCategoryBox()">+ Gestisci categorie</button>
             <input type="file" id="excel-file" accept=".xlsx, .csv, .ods" style="display:none;" onchange="importaExcel()">
             <label for="excel-file" class="btn sec small" style="cursor:pointer;">Importa File</label>
 
@@ -789,6 +851,31 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 
     <div id="import-message" style="margin-bottom: 16px; font-size: 13px; font-weight: 500;"></div>
 
+   <div class="admin-box-form" id="admin-nuova-categoria-box">
+        <h4 style="margin-bottom: 16px; font-size: 16px; font-weight: 600;">Gestione Categorie Dispositivo</h4>
+        <form id="admin-nuova-categoria-form">
+            <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
+                <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 220px;">
+                    <label for="new-cat-name">Nome nuova categoria</label>
+                    <input type="text" id="new-cat-name" placeholder="es. Docking Station, Mouse, Tastiera..." required>
+                </div>
+                <button type="submit" class="btn small">Salva categoria</button>
+                <button type="button" class="btn sec small" onclick="toggleAddCategoryBox(false)">Annulla</button>
+            </div>
+        </form>
+        <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color);">
+            <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 220px;">
+                <label for="delete-cat-select">Elimina categoria</label>
+                <select id="delete-cat-select"></select>
+            </div>
+            <button type="button" class="btn small" style="background-color: #ef4444; color: #fff;" onclick="deleteSelectedCategory()">Elimina categoria</button>
+        </div>
+        <div id="nuova-categoria-message" style="margin-top: 10px; font-size: 13px;"></div>
+        <div style="margin-top: 14px;">
+            <div style="font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-muted);">Categorie presenti (clicca × per eliminare):</div>
+            <div id="admin-categories-list" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+        </div>
+    </div>
     <div class="admin-box-form" id="admin-nuovo-dispositivo-box">
         <h4 style="margin-bottom: 16px; font-size: 16px; font-weight: 600;">Gestione Dispositivo (Admin)</h4>
         <form id="admin-nuovo-dispositivo-form">
@@ -810,6 +897,10 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-serial">Seriale</label>
                     <input type="text" id="nd-serial" placeholder="Lascia vuoto se mancante">
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label for="nd-warranty">Scadenza garanzia (opzionale)</label>
+                    <input type="date" id="nd-warranty">
                 </div>
                 <div class="form-group" style="margin-bottom: 12px;">
                     <label for="nd-stato">Stato</label>
@@ -865,12 +956,20 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
                 <option>Dismesso</option>
             </select>
         </div>
+        <div class="f">Garanzia
+            <select id="admin-inv-warranty">
+                <option value="">Tutte</option>
+                <option value="valid">In garanzia</option>
+                <option value="expired">Garanzia scaduta</option>
+                <option value="none">Senza garanzia</option>
+            </select>
+        </div>
         <button type="submit" class="btn small">Filtra</button>
     </form>
 
     <div class="table-wrap">
     <table>
-        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Stato</th><th>Assegnatario</th><th>Azioni</th></tr></thead>
+        <thead><tr><th>Nome</th><th>Categoria</th><th>Modello</th><th>Seriale</th><th>Garanzia</th><th>Stato</th><th>Assegnatario</th><th>Azioni</th></tr></thead>
         <tbody id="admin-inventario-list">
             <!-- Righe caricate via JS -->
         </tbody>
@@ -909,6 +1008,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <dt>Stato</dt><dd id="det-status">-</dd>
             <dt>Modello</dt><dd id="det-model">-</dd>
             <dt>Seriale</dt><dd id="det-serial">-</dd>
+            <dt>Scadenza garanzia</dt><dd id="det-warranty">-</dd>
             <dt>Assegnatario</dt><dd id="det-assigned">-</dd>
         </dl>
         <div class="actions"><a href="#admin-dispositivi" class="btn">Chiudi</a></div>
@@ -987,6 +1087,6 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </section>
 
 <!-- Inclusione dello script JS esterno principale -->
-<script src="/js/main.js?v=2"></script>
+<script src="/js/main.js?v=3"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ import hashlib
 import json  # Per salvare i dettagli dell'audit log in formato JSON
 import secrets
 import uuid  # Per generare asset_tag univoci
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 
 import pandas as pd
@@ -57,7 +57,7 @@ api_bp = Blueprint('api', __name__)
 ALLOWED_ASSET_STATUSES = {'In uso', 'In magazzino', 'In riparazione', 'Dismesso', 'Da verificare'}
 
 # Tipologie consentite per le richieste inviate direttamente dai dipendenti su POST /notifications
-ALLOWED_USER_NOTIFICATION_TYPES = {'Cambio Credenziali', 'Richiesta Dispositivo'}
+ALLOWED_USER_NOTIFICATION_TYPES = {'Cambio Credenziali', 'Richiesta Dispositivo', 'Richiesta Riparazione'}
 
 
 @api_bp.before_request
@@ -111,6 +111,17 @@ def _issue_tokens_for_user(user):
     )
     db.session.add(rt_record)
     return access_token, refresh_token
+
+
+def _parse_warranty_until(raw_value):
+    if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
+        return None
+    if isinstance(raw_value, str):
+        cleaned = raw_value.strip()
+        if 'T' in cleaned:
+            cleaned = cleaned.split('T', 1)[0]
+        return datetime.strptime(cleaned, "%Y-%m-%d")
+    raise ValueError("Formato data garanzia non valido (atteso YYYY-MM-DD).")
 
 
 # Endpoint leggero di healthcheck per Kubernetes/Docker (verifica risposta Flask e connessione MySQL)
@@ -736,7 +747,7 @@ def change_password_route():
 @jwt_required()
 def get_assets():
     # Restituisce i dispositivi visibili all'utente loggato (tutti per Admin, solo propri per Dipendente).
-    # Supporta ricerca testuale (q), filtri per categoria/modello/seriale/stato/assegnatario
+    # Supporta ricerca testuale (q), filtri per categoria/modello/seriale/stato/garanzia/assegnatario
     # e paginazione opzionale (?page=1&per_page=20).
     current_user_id = int(get_jwt_identity())
     role = get_jwt().get("role")
@@ -792,6 +803,16 @@ def get_assets():
     elif serial_missing_filter in ('false', '0'):
         query = query.filter(Asset.serial_missing.is_(False))
 
+    warranty_filter = request.args.get('warranty', '').strip().lower()
+    if warranty_filter:
+        today_start = utcnow_naive().replace(hour=0, minute=0, second=0, microsecond=0)
+        if warranty_filter == 'valid':
+            query = query.filter(Asset.warranty_until.isnot(None), Asset.warranty_until >= today_start)
+        elif warranty_filter == 'expired':
+            query = query.filter(Asset.warranty_until.isnot(None), Asset.warranty_until < today_start)
+        elif warranty_filter == 'none':
+            query = query.filter(Asset.warranty_until.is_(None))
+
     # I filtri per assegnatario sono applicabili solo lato Admin
     if role == "admin":
         assigned_to = request.args.get('assigned_to', '').strip()
@@ -843,13 +864,22 @@ def get_asset_detail(asset_id):
 @api_bp.route('/assets', methods=['POST'])
 @jwt_required()
 def create_asset():
-    # Crea un nuovo dispositivo. Se il seriale manca, genera una notifica per l'Admin
+    # Crea un nuovo dispositivo. Se il seriale manca, genera una notifica per l'Admin.
+    # Solo l'Admin può impostare la data di scadenza garanzia.
     data = request.get_json()
     current_user_id = int(get_jwt_identity())
     role = get_jwt().get("role")
 
     if not data or not data.get('name') or not data.get('asset_type') or not data.get('model'):
         return jsonify({"error": "Nome, tipo e modello sono obbligatori."}), 400
+
+    if data.get('warranty_until') not in (None, '') and role != 'admin':
+        return jsonify({"error": "Solo l'amministratore può impostare la garanzia."}), 403
+
+    try:
+        warranty_until = _parse_warranty_until(data.get('warranty_until')) if role == 'admin' else None
+    except ValueError:
+        return jsonify({"error": "Formato data garanzia non valido (atteso YYYY-MM-DD)."}), 400
 
     # Risoluzione dell'utente assegnatario (relazione su assigned_user_id + username in assigned_to)
     target_user = None
@@ -889,6 +919,7 @@ def create_asset():
         asset_tag=f"ASSET-{uuid.uuid4().hex[:8].upper()}",
         serial_number=serial,
         serial_missing=is_missing,
+        warranty_until=warranty_until,
         asset_type=data['asset_type'],
         brand=data.get('brand'),
         model=data['model'],
@@ -930,7 +961,7 @@ def create_asset():
 @jwt_required()
 def update_asset(asset_id):
     # Modifica un dispositivo esistente con controllo duplicati seriale (409),
-    # riassegnazione riservata all'Admin, apertura notifica se il seriale viene rimosso
+    # riassegnazione e garanzia riservate all'Admin, apertura notifica se il seriale viene rimosso
     # o se il dipendente segnala cessato utilizzo (stopped_using), risoluzione automatica
     # se il seriale viene inserito dall'Admin, e audit log completo (before/after).
     data = request.get_json() or {}
@@ -995,6 +1026,13 @@ def update_asset(asset_id):
         asset.brand = data['brand']
     if 'model' in data:
         asset.model = data['model']
+    if 'warranty_until' in data:
+        if role != 'admin':
+            return jsonify({"error": "Solo l'amministratore può impostare o modificare la garanzia."}), 403
+        try:
+            asset.warranty_until = _parse_warranty_until(data.get('warranty_until'))
+        except ValueError:
+            return jsonify({"error": "Formato data garanzia non valido (atteso YYYY-MM-DD)."}), 400
 
     # Gestione presenza, assenza e unicità del numero seriale
     raw_serial = data.get('serial_number')
@@ -1139,7 +1177,7 @@ def get_notifications():
 @jwt_required()
 def create_notification():
     # Consente a qualsiasi utente autenticato di inviare richieste controllate all'Admin
-    # (solo tipi in whitelist: 'Cambio Credenziali', 'Richiesta Dispositivo').
+    # (solo tipi in whitelist: 'Cambio Credenziali', 'Richiesta Dispositivo', 'Richiesta Riparazione').
     data = request.get_json(silent=True) or {}
     notif_type = (data.get('type') or '').strip()
     message = (data.get('message') or '').strip()
@@ -1147,11 +1185,14 @@ def create_notification():
 
     if notif_type not in ALLOWED_USER_NOTIFICATION_TYPES:
         return jsonify({
-            "error": "Tipo notifica non valido. Valori ammessi: Cambio Credenziali, Richiesta Dispositivo."
+            "error": "Tipo notifica non valido. Valori ammessi: Cambio Credenziali, Richiesta Dispositivo, Richiesta Riparazione."
         }), 400
 
     if not message:
         return jsonify({"error": "Il messaggio della richiesta è obbligatorio."}), 400
+
+    if notif_type == 'Richiesta Riparazione' and asset_id is None:
+        return jsonify({"error": "Seleziona il dispositivo per la richiesta di riparazione."}), 400
 
     current_user_id = int(get_jwt_identity())
     role = get_jwt().get("role")
@@ -1170,7 +1211,7 @@ def create_notification():
     nuova_notifica = Notification(
         type=notif_type,
         message=message[:255],
-        priority="alta" if notif_type == "Cambio Credenziali" else "normale",
+        priority="alta" if notif_type in ("Cambio Credenziali", "Richiesta Riparazione") else "normale",
         asset_id=int(asset_id) if asset_id is not None else None,
         user_id=current_user_id,
         status="aperta"
@@ -1201,7 +1242,8 @@ def resolve_notification(notif_id):
     # Segna una notifica come risolta dall'Admin.
     # Supporta sia chiamate senza body, sia payload opzionali dal frontend con
     # { "action": "approvata"|"rifiutata", "serial_number": "..." } per completare
-    # direttamente il seriale mancante oppure sganciare l'asset in caso di "Cessato Utilizzo".
+    # direttamente il seriale mancante, sganciare l'asset in caso di "Cessato Utilizzo"
+    # oppure impostarlo su "In riparazione" in inventario per "Richiesta Riparazione".
     notifica = db.session.get(Notification, notif_id)
     if not notifica:
         return jsonify({"error": "Notifica non trovata"}), 404
@@ -1255,6 +1297,20 @@ def resolve_notification(notif_id):
         db.session.add(AuditLog(
             actor_user_id=current_user_id,
             action="UNASSIGN_ASSET",
+            entity_type="Asset",
+            entity_id=notifica.asset.id,
+            before_json=json.dumps(before_asset),
+            after_json=json.dumps(notifica.asset.to_dict())
+        ))
+
+    # Se è una richiesta di riparazione approvata, imposta il dispositivo in inventario su "In riparazione"
+    if notifica.type == "Richiesta Riparazione" and action == "approvata" and notifica.asset:
+        before_asset = notifica.asset.to_dict()
+        notifica.asset.status = "In riparazione"
+
+        db.session.add(AuditLog(
+            actor_user_id=current_user_id,
+            action="UPDATE_ASSET",
             entity_type="Asset",
             entity_id=notifica.asset.id,
             before_json=json.dumps(before_asset),
@@ -1415,7 +1471,7 @@ def import_assets():
             if status.lower() not in status_map:
                 errori.append(f"Riga {index+2} saltata (stato non valido: '{status}').")
                 continue
-            
+
             # Normalizza automaticamente con la prima lettera maiuscola corretta (es. "In uso")
             status = status_map[status.lower()]
 
