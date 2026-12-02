@@ -6,6 +6,8 @@ console.log("Nexus JS: Avviato correttamente");
 
 let refreshPromise = null;
 
+const BASE_CATEGORIES = ['Notebook', 'Smartphone', 'Monitor', 'Tablet', 'Stampante'];
+
 function escapeHtml(value) {
     if (value === null || value === undefined) return '';
     return String(value)
@@ -31,6 +33,217 @@ function formatDateTime(isoStr) {
     if (Number.isNaN(date.getTime())) return escapeHtml(isoStr);
     return date.toLocaleString('it-IT');
 }
+
+function formatDateInput(isoStr) {
+    if (!isoStr) return '';
+    return String(isoStr).slice(0, 10);
+}
+
+function formatWarrantyCell(warrantyUntil) {
+    if (!warrantyUntil) {
+        return '<span class="pill none">N/D</span>';
+    }
+    const dateStr = formatDateInput(warrantyUntil);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (dateStr >= todayStr) {
+        return `<span class="pill ok" title="Scade il ${escapeHtml(dateStr)}">Valida (${escapeHtml(dateStr)})</span>`;
+    }
+    return `<span class="pill bad" title="Scaduta il ${escapeHtml(dateStr)}">Scaduta (${escapeHtml(dateStr)})</span>`;
+}
+
+function matchesWarrantyFilter(device, filterValue) {
+    if (!filterValue) return true;
+    const dateStr = formatDateInput(device?.warranty_until);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (filterValue === 'valid') return Boolean(dateStr && dateStr >= todayStr);
+    if (filterValue === 'expired') return Boolean(dateStr && dateStr < todayStr);
+    if (filterValue === 'none') return !dateStr;
+    return true;
+}
+
+function getDeletedCategories() {
+    try {
+        const deleted = JSON.parse(localStorage.getItem('nexus_deleted_categories') || '[]');
+        return Array.isArray(deleted) ? deleted.map(c => String(c).trim().toLowerCase()) : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function getCategories() {
+    let custom = [];
+    try {
+        custom = JSON.parse(localStorage.getItem('nexus_custom_categories') || '[]');
+    } catch (e) {
+        custom = [];
+    }
+
+    const deletedSet = new Set(getDeletedCategories());
+    const activeBase = BASE_CATEGORIES.filter(c => !deletedSet.has(c.toLowerCase()));
+
+    const merged = [...activeBase, ...(Array.isArray(custom) ? custom : [])];
+    const seen = new Set();
+    const result = [];
+    for (const cat of merged) {
+        const clean = String(cat).trim();
+        const key = clean.toLowerCase();
+        if (clean && !seen.has(key)) {
+            seen.add(key);
+            result.push(clean);
+        }
+    }
+    return result;
+}
+
+function saveCustomCategory(catName) {
+    const clean = String(catName || '').trim();
+    if (!clean) return false;
+
+    const deleted = getDeletedCategories().filter(c => c !== clean.toLowerCase());
+    localStorage.setItem('nexus_deleted_categories', JSON.stringify(deleted));
+
+    const all = getCategories();
+    if (all.some(c => c.toLowerCase() === clean.toLowerCase())) {
+        return false;
+    }
+
+    let custom = [];
+    try {
+        custom = JSON.parse(localStorage.getItem('nexus_custom_categories') || '[]');
+    } catch (e) {
+        custom = [];
+    }
+    custom.push(clean);
+    localStorage.setItem('nexus_custom_categories', JSON.stringify(custom));
+    return true;
+}
+
+function renderCategoriesManager() {
+    const container = document.getElementById('admin-categories-list');
+    const deleteSelect = document.getElementById('delete-cat-select');
+    const categories = getCategories();
+
+    if (deleteSelect) {
+        const current = deleteSelect.value;
+        deleteSelect.innerHTML = categories
+            .map(cat => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`)
+            .join('');
+        if (current && categories.includes(current)) {
+            deleteSelect.value = current;
+        }
+    }
+
+    if (!container) return;
+
+    container.innerHTML = categories.map(cat => {
+        const safeCat = escapeHtml(cat);
+        return `
+            <span class="pill none" style="gap: 6px; padding: 4px 10px;">
+                ${safeCat}
+                <button type="button"
+                    title="Elimina categoria"
+                    onclick="deleteCategory('${safeCat}')"
+                    style="background:none; border:none; color:var(--danger-fg); cursor:pointer; font-weight:700; font-size:14px; line-height:1;">&times;</button>
+            </span>
+        `;
+    }).join('');
+}
+
+function deleteSelectedCategory() {
+    const deleteSelect = document.getElementById('delete-cat-select');
+    if (!deleteSelect || !deleteSelect.value) return;
+    deleteCategory(deleteSelect.value);
+}
+window.deleteSelectedCategory = deleteSelectedCategory;
+
+function deleteCategory(catName) {
+    const clean = String(catName || '').trim();
+    const msg = document.getElementById('nuova-categoria-message');
+    const categories = getCategories();
+
+    if (categories.length <= 1) {
+        if (msg) {
+            msg.textContent = 'Deve rimanere almeno una categoria disponibile.';
+            msg.style.color = 'var(--warn-fg)';
+        }
+        return;
+    }
+
+    const devices = window.currentAdminDevices || [];
+    const inUseCount = devices.filter(
+        d => String(d.asset_type || '').trim().toLowerCase() === clean.toLowerCase()
+    ).length;
+
+    if (inUseCount > 0 && !confirm(`La categoria "${clean}" è usata da ${inUseCount} dispositivi esistenti. Vuoi comunque rimuoverla dall'elenco delle categorie?`)) {
+        return;
+    }
+
+    let custom = [];
+    try {
+        custom = JSON.parse(localStorage.getItem('nexus_custom_categories') || '[]');
+    } catch (e) {
+        custom = [];
+    }
+    custom = (Array.isArray(custom) ? custom : []).filter(c => String(c).trim().toLowerCase() !== clean.toLowerCase());
+    localStorage.setItem('nexus_custom_categories', JSON.stringify(custom));
+
+    if (BASE_CATEGORIES.some(c => c.toLowerCase() === clean.toLowerCase())) {
+        const deleted = getDeletedCategories();
+        if (!deleted.includes(clean.toLowerCase())) {
+            deleted.push(clean.toLowerCase());
+            localStorage.setItem('nexus_deleted_categories', JSON.stringify(deleted));
+        }
+    }
+
+    syncCategorySelects();
+    renderCategoriesManager();
+    if (msg) {
+        msg.textContent = `Categoria "${clean}" eliminata.`;
+        msg.style.color = 'var(--success-fg)';
+    }
+}
+window.deleteCategory = deleteCategory;
+
+function syncCategorySelects() {
+    const categories = getCategories();
+
+    const filterSelectIds = ['dipendente-filter-cat', 'admin-inv-cat'];
+    filterSelectIds.forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const current = sel.value;
+        sel.innerHTML = '<option value="">Tutte</option>' +
+            categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        sel.value = current;
+    });
+
+    const formSelectIds = ['dispositivo-form-cat', 'nd-cat'];
+    formSelectIds.forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const current = sel.value;
+        sel.innerHTML = categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (current && categories.includes(current)) {
+            sel.value = current;
+        }
+    });
+
+    renderCategoriesManager();
+}
+
+function toggleAddCategoryBox(forceState) {
+    const box = document.getElementById('admin-nuova-categoria-box');
+    const msg = document.getElementById('nuova-categoria-message');
+    if (!box) return;
+    const shouldOpen = typeof forceState === 'boolean' ? forceState : !box.classList.contains('open');
+    box.classList.toggle('open', shouldOpen);
+    if (shouldOpen) {
+        renderCategoriesManager();
+    } else if (msg) {
+        msg.textContent = '';
+    }
+}
+window.toggleAddCategoryBox = toggleAddCategoryBox;
 
 function getStatusPillClass(status) {
     switch (status) {
@@ -281,6 +494,7 @@ function handleRouting() {
     }
 
     updateUserInfo(user);
+    syncCategorySelects();
 
     if (hash === '#admin-utenti') {
         loadAdminUsers();
@@ -297,6 +511,10 @@ function handleRouting() {
         loadAuditLogs();
     } else if (hash === '#dipendente') {
         loadEmployeeDevices();
+    } else if (hash === '#dispositivo-form') {
+        checkEmployeeDeviceInUse();
+    } else if (hash === '#richiesta-riparazione') {
+        loadEmployeeRepairDevices();
     } else if (hash === '#richiesta-credenziali') {
         const reqUser = document.getElementById('req-cred-username');
         if (reqUser && user) reqUser.value = user.username || '';
@@ -527,6 +745,7 @@ async function loadAdminInventory() {
     const q = (document.getElementById('admin-inv-q')?.value || '').trim();
     const cat = (document.getElementById('admin-inv-cat')?.value || '').trim();
     const stato = (document.getElementById('admin-inv-stato')?.value || '').trim();
+    const warrantyFilter = (document.getElementById('admin-inv-warranty')?.value || '').trim();
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -540,19 +759,22 @@ async function loadAdminInventory() {
         const data = await res.json().catch(() => ([]));
         if (!res.ok) throw new Error(data.error || 'Impossibile caricare l\'inventario');
 
-        const devices = Array.isArray(data) ? data : (data.items || []);
-        window.currentAdminDevices = devices;
+        const allDevices = Array.isArray(data) ? data : (data.items || []);
+        window.currentAdminDevices = allDevices;
+        syncCategorySelects(allDevices);
+
+        const devices = allDevices.filter(d => matchesWarrantyFilter(d, warrantyFilter));
 
         renderInventoryTable(tbody, devices);
         updateDashboardStats(devices);
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
 function renderInventoryTable(tbody, devices) {
     if (!devices || devices.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Nessun dispositivo presente.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--text-muted);">Nessun dispositivo presente.</td></tr>';
         return;
     }
 
@@ -562,6 +784,7 @@ function renderInventoryTable(tbody, devices) {
             <td>${escapeHtml(d.asset_type)}</td>
             <td>${escapeHtml(d.model)}</td>
             <td>${d.serial_number ? escapeHtml(d.serial_number) : '<span class="pill bad">Mancante</span>'}</td>
+            <td>${formatWarrantyCell(d.warranty_until)}</td>
             <td><span class="pill ${getStatusPillClass(d.status)}">${escapeHtml(d.status)}</span></td>
             <td>${d.assigned_to ? escapeHtml(d.assigned_to) : '<span style="color:var(--text-muted);">In magazzino</span>'}</td>
             <td style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -616,6 +839,7 @@ async function loadAdminDeviceDetail() {
         setField('det-status', d.status || '-');
         setField('det-model', d.model || '-');
         setField('det-serial', d.serial_number || 'Mancante');
+        setField('det-warranty', d.warranty_until ? formatDateInput(d.warranty_until) : 'Non impostata');
         setField('det-assigned', d.assigned_to || 'In magazzino');
     } catch (err) {
         setField('det-name', err.message);
@@ -627,6 +851,8 @@ async function openAdminEditDevice(id) {
     const d = devices.find(item => Number(item.id) === Number(id));
     if (!d) return;
 
+    syncCategorySelects(devices);
+
     const toggleCheckbox = document.getElementById('toggle-nuovo-disp-css');
     if (toggleCheckbox) toggleCheckbox.checked = true;
 
@@ -637,6 +863,8 @@ async function openAdminEditDevice(id) {
     if (brandInput) brandInput.value = d.brand || '';
     document.getElementById('nd-model').value = d.model || '';
     document.getElementById('nd-serial').value = d.serial_number || '';
+    const warrantyInput = document.getElementById('nd-warranty');
+    if (warrantyInput) warrantyInput.value = formatDateInput(d.warranty_until);
     document.getElementById('nd-stato').value = d.status || 'In uso';
 
     await populateAdminDipendentiSelect(d.assigned_to || '');
@@ -677,6 +905,7 @@ async function loadEmployeeDevices() {
     const q = (document.getElementById('dipendente-filter-q')?.value || '').trim();
     const cat = (document.getElementById('dipendente-filter-cat')?.value || '').trim();
     const stato = (document.getElementById('dipendente-filter-stato')?.value || '').trim();
+    const warrantyFilter = (document.getElementById('dipendente-filter-warranty')?.value || '').trim();
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -690,30 +919,75 @@ async function loadEmployeeDevices() {
         const data = await res.json().catch(() => ([]));
         if (!res.ok) throw new Error(data.error || 'Impossibile caricare i dispositivi');
 
-        const devices = Array.isArray(data) ? data : (data.items || []);
-        window.currentEmployeeDevices = devices;
+        const allDevices = Array.isArray(data) ? data : (data.items || []);
+        syncCategorySelects(allDevices);
+        window.currentEmployeeDevices = allDevices;
+
+        const devices = allDevices.filter(d => matchesWarrantyFilter(d, warrantyFilter));
         renderEmployeeDevicesTable(tbody, devices);
     } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger-fg);">${escapeHtml(err.message)}</td></tr>`;
     }
 }
 
 function renderEmployeeDevicesTable(tbody, devices) {
     if (!devices || devices.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nessun dispositivo trovato.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Nessun dispositivo trovato.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = devices.map((d, index) => `
+    tbody.innerHTML = devices.map(d => `
         <tr>
             <td><b>${escapeHtml(d.name)}</b></td>
             <td>${escapeHtml(d.asset_type)}</td>
             <td>${escapeHtml(d.model)}</td>
             <td>${d.serial_number ? escapeHtml(d.serial_number) : '<span class="pill bad">Mancante</span>'}</td>
+            <td>${formatWarrantyCell(d.warranty_until)}</td>
             <td><span class="pill ${getStatusPillClass(d.status)}">${escapeHtml(d.status)}</span></td>
-            <td><button type="button" class="btn small sec" onclick="openEditDevice(${index})">Modifica</button></td>
+            <td><button type="button" class="btn small sec" onclick="openEditDeviceById(${d.id})">Modifica</button></td>
         </tr>
     `).join('');
+}
+
+// Controllo lato dipendente se il dispositivo selezionato/inserito è già "In uso"
+function checkEmployeeDeviceInUse() {
+    const warningEl = document.getElementById('dispositivo-form-inuse-warning');
+    if (!warningEl) return;
+
+    const currentId = document.getElementById('dispositivo-form-id')?.value.trim() || '';
+    const serialVal = (document.getElementById('dispositivo-form-serial')?.value || '').trim().toLowerCase();
+    const selectedStatus = document.getElementById('dispositivo-form-stato')?.value || '';
+    const devices = window.currentEmployeeDevices || [];
+
+    const matchingBySerial = serialVal
+        ? devices.find(d => String(d.serial_number || '').trim().toLowerCase() === serialVal && String(d.id) !== String(currentId))
+        : null;
+
+    const currentDevice = currentId
+        ? devices.find(d => String(d.id) === String(currentId))
+        : null;
+
+    if (matchingBySerial && matchingBySerial.status === 'In uso') {
+        showBoxMessage(
+            warningEl,
+            `Attenzione: il dispositivo con seriale "${matchingBySerial.serial_number}" (${matchingBySerial.name}) risulta già registrato e attualmente "In uso".`,
+            'warn'
+        );
+    } else if (matchingBySerial) {
+        showBoxMessage(
+            warningEl,
+            `Attenzione: esiste già un tuo dispositivo con seriale "${matchingBySerial.serial_number}" (stato: ${matchingBySerial.status}).`,
+            'warn'
+        );
+    } else if (currentDevice && currentDevice.status === 'In uso' && selectedStatus === 'In uso') {
+        showBoxMessage(
+            warningEl,
+            `Nota: il dispositivo selezionato "${currentDevice.name}" è attualmente già nello stato "In uso".`,
+            'info'
+        );
+    } else {
+        showBoxMessage(warningEl, '');
+    }
 }
 
 function resetEmployeeDeviceForm() {
@@ -740,14 +1014,24 @@ function resetEmployeeDeviceForm() {
     if (titleEl) titleEl.textContent = 'Nuovo dispositivo';
 
     showBoxMessage('dispositivo-form-msg', '');
+    showBoxMessage('dispositivo-form-inuse-warning', '');
 }
 window.resetEmployeeDeviceForm = resetEmployeeDeviceForm;
 
-// Pre-compilazione form modifica dipendente
+function openEditDeviceById(deviceId) {
+    const devices = window.currentEmployeeDevices || [];
+    const index = devices.findIndex(item => Number(item.id) === Number(deviceId));
+    if (index >= 0) openEditDevice(index);
+}
+window.openEditDeviceById = openEditDeviceById;
+
+// Pre-compilazione form modifica dipendente (la garanzia resta modificabile solo dall'Admin)
 function openEditDevice(index) {
     const devices = window.currentEmployeeDevices || [];
     const d = devices[index];
     if (!d) return;
+
+    syncCategorySelects(devices);
 
     document.getElementById('dispositivo-form-id').value = d.id || '';
     document.getElementById('dispositivo-form-name').value = d.name || '';
@@ -767,8 +1051,37 @@ function openEditDevice(index) {
 
     showBoxMessage('dispositivo-form-msg', '');
     window.location.hash = '#dispositivo-form';
+    checkEmployeeDeviceInUse();
 }
 window.openEditDevice = openEditDevice;
+
+// Caricamento dispositivi nel form Richiesta Riparazione (#richiesta-riparazione)
+async function loadEmployeeRepairDevices() {
+    const select = document.getElementById('req-rip-asset');
+    if (!select) return;
+
+    const toggle = document.getElementById('richiesta-riparazione-sent');
+    if (toggle) toggle.checked = false;
+    showBoxMessage('req-rip-msg', '');
+    showBoxMessage('req-rip-device-status-msg', '');
+
+    try {
+        const res = await apiFetch('/assets');
+        const data = await res.json().catch(() => ([]));
+        if (!res.ok) throw new Error(data.error || 'Impossibile caricare i tuoi dispositivi');
+
+        const devices = Array.isArray(data) ? data : (data.items || []);
+        window.currentEmployeeDevices = devices;
+
+        select.innerHTML = '<option value="">-- Seleziona un dispositivo --</option>' +
+            devices.map(d => {
+                const sn = d.serial_number ? ` · SN: ${escapeHtml(d.serial_number)}` : ' · Seriale mancante';
+                return `<option value="${d.id}">${escapeHtml(d.name)} (${escapeHtml(d.model)}${sn}) [${escapeHtml(d.status)}]</option>`;
+            }).join('');
+    } catch (err) {
+        showBoxMessage('req-rip-msg', err.message, 'error');
+    }
+}
 
 // Caricamento notifiche admin (GET /notifications?status=aperta)
 async function loadAdminNotifications() {
@@ -788,23 +1101,28 @@ async function loadAdminNotifications() {
             return;
         }
 
-        container.innerHTML = activeNotifs.map(n => `
-            <div class="notif unread">
-                <div>
-                    <b>[${escapeHtml(n.type)}] ${escapeHtml(n.message)}</b>
-                    <div class="meta">
-                        ID: ${n.id} · Priorità: ${escapeHtml(n.priority || 'normale')}
-                        ${n.asset_name ? ` · Dispositivo: ${escapeHtml(n.asset_name)}` : ''}
-                        ${n.created_by ? ` · Utente: ${escapeHtml(n.created_by)}` : ''}
-                        · ${formatDateTime(n.created_at)}
+        container.innerHTML = activeNotifs.map(n => {
+            const isRepair = String(n.type || '').toLowerCase().includes('riparazione');
+            const acceptLabel = isRepair ? 'Accetta (In riparazione)' : 'Approva';
+
+            return `
+                <div class="notif unread">
+                    <div>
+                        <b>[${escapeHtml(n.type)}] ${escapeHtml(n.message)}</b>
+                        <div class="meta">
+                            ID: ${n.id} · Priorità: ${escapeHtml(n.priority || 'normale')}
+                            ${n.asset_name ? ` · Dispositivo: ${escapeHtml(n.asset_name)}` : ''}
+                            ${n.created_by ? ` · Utente: ${escapeHtml(n.created_by)}` : ''}
+                            · ${formatDateTime(n.created_at)}
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="btn small" style="background-color: #10b981; color: white;" onclick="resolveNotification(${n.id}, 'approvata', '${escapeHtml(n.type)}')">${acceptLabel}</button>
+                        <button type="button" class="btn small" style="background-color: #ef4444; color: white;" onclick="resolveNotification(${n.id}, 'rifiutata', '${escapeHtml(n.type)}')">Rifiuta</button>
                     </div>
                 </div>
-                <div style="display: flex; gap: 8px;">
-                    <button type="button" class="btn small" style="background-color: #10b981; color: white;" onclick="resolveNotification(${n.id}, 'approvata', '${escapeHtml(n.type)}')">Approva</button>
-                    <button type="button" class="btn small" style="background-color: #ef4444; color: white;" onclick="resolveNotification(${n.id}, 'rifiutata', '${escapeHtml(n.type)}')">Rifiuta</button>
-                </div>
-            </div>
-        `).join('');
+            `;
+        }).join('');
     } catch (err) {
         container.innerHTML = `<p style="color: var(--danger-fg); padding: 16px;">${escapeHtml(err.message)}</p>`;
     }
@@ -1095,6 +1413,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Controllo live su seriale/stato nel form dispositivo dipendente ("già in uso")
+    document.getElementById('dispositivo-form-serial')?.addEventListener('input', checkEmployeeDeviceInUse);
+    document.getElementById('dispositivo-form-stato')?.addEventListener('change', checkEmployeeDeviceInUse);
+
     // Salvataggio dispositivo dipendente (#dispositivo-form -> POST / PUT /assets)
     const dipSaveBtn = document.querySelector('#dispositivo-form .card button.btn');
     if (dipSaveBtn) {
@@ -1137,7 +1459,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = await res.json().catch(() => ({}));
 
                 if (!res.ok) {
-                    showBoxMessage('dispositivo-form-msg', data.error || 'Errore durante il salvataggio.', 'error');
+                    const errText = res.status === 409
+                        ? 'Dispositivo già registrato / in uso nel sistema (numero seriale già presente).'
+                        : (data.error || 'Errore durante il salvataggio.');
+                    showBoxMessage('dispositivo-form-msg', errText, 'error');
                     return;
                 }
 
@@ -1189,6 +1514,34 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Admin - Aggiungi categoria dispositivo
+    const newCatForm = document.getElementById('admin-nuova-categoria-form');
+    if (newCatForm) {
+        newCatForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('new-cat-name');
+            const msg = document.getElementById('nuova-categoria-message');
+            const catName = (input?.value || '').trim();
+
+            if (!catName) return;
+
+            const added = saveCustomCategory(catName);
+            syncCategorySelects(window.currentAdminDevices || []);
+            renderCategoriesManager();
+
+            if (msg) {
+                if (added) {
+                    msg.textContent = `Categoria "${catName}" aggiunta con successo!`;
+                    msg.style.color = 'var(--success-fg)';
+                } else {
+                    msg.textContent = `La categoria "${catName}" è già presente.`;
+                    msg.style.color = 'var(--warn-fg)';
+                }
+            }
+            newCatForm.reset();
+        });
+    }
+
     // Admin - Crea / Modifica dispositivo diretto (POST / PUT /assets)
     const adminNewDispForm = document.getElementById('admin-nuovo-dispositivo-form');
     if (adminNewDispForm) {
@@ -1211,6 +1564,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const brand = (document.getElementById('nd-brand')?.value || '').trim();
             const model = document.getElementById('nd-model').value.trim();
             const serialRaw = document.getElementById('nd-serial').value.trim();
+            const warranty_until = (document.getElementById('nd-warranty')?.value || '').trim();
             const status = document.getElementById('nd-stato').value;
             const assigned_to = document.getElementById('nd-dipendente').value || null;
             const msg = document.getElementById('nuovo-dispositivo-message');
@@ -1222,6 +1576,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 model,
                 serial_number: serialRaw || null,
                 serial_missing: !serialRaw,
+                warranty_until: warranty_until || null,
                 status,
                 assigned_to
             };
@@ -1274,6 +1629,72 @@ document.addEventListener('DOMContentLoaded', () => {
         auditSearchForm.addEventListener('submit', (e) => {
             e.preventDefault();
             loadAuditLogs();
+        });
+    }
+
+    // Richiesta riparazione dispositivo (#form-richiesta-riparazione)
+    const reqRipAssetSelect = document.getElementById('req-rip-asset');
+    if (reqRipAssetSelect) {
+        reqRipAssetSelect.addEventListener('change', () => {
+            const selectedId = reqRipAssetSelect.value;
+            const devices = window.currentEmployeeDevices || [];
+            const dev = devices.find(d => String(d.id) === String(selectedId));
+            if (!dev) {
+                showBoxMessage('req-rip-device-status-msg', '');
+                return;
+            }
+            if (dev.status === 'In uso') {
+                showBoxMessage('req-rip-device-status-msg', `Il dispositivo "${dev.name}" risulta attualmente "In uso". Inviando la richiesta verrà notificato l'amministratore.`, 'info');
+            } else {
+                showBoxMessage('req-rip-device-status-msg', `Attenzione: il dispositivo "${dev.name}" è attualmente nello stato "${dev.status}".`, 'warn');
+            }
+        });
+    }
+
+    const reqRipForm = document.getElementById('form-richiesta-riparazione');
+    if (reqRipForm) {
+        reqRipForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const assetId = document.getElementById('req-rip-asset')?.value || '';
+            const reason = document.getElementById('req-rip-reason')?.value.trim() || '';
+            const devices = window.currentEmployeeDevices || [];
+            const dev = devices.find(d => String(d.id) === String(assetId));
+
+            if (!assetId || !reason) {
+                showBoxMessage('req-rip-msg', 'Seleziona un dispositivo e descrivi il problema.', 'error');
+                return;
+            }
+
+            const assetLabel = dev ? `${dev.name} (${dev.model})` : `Asset #${assetId}`;
+            try {
+                const res = await apiFetch('/notifications', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        type: 'Richiesta Riparazione',
+                        asset_id: Number(assetId),
+                        priority: 'alta',
+                        message: `Richiesta riparazione per ${assetLabel}: ${reason}`
+                    })
+                });
+                if (res.status === 404 || res.status === 405) {
+                    showBoxMessage('req-rip-msg', 'Endpoint POST /notifications non ancora attivo sul backend (routes.py).', 'warn');
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showBoxMessage('req-rip-msg', data.error || 'Errore nell\'invio della richiesta di riparazione.', 'error');
+                    return;
+                }
+                const idEl = document.getElementById('res-rip-id');
+                if (idEl && data.id) idEl.textContent = `RR-${data.id}`;
+                reqRipForm.reset();
+                showBoxMessage('req-rip-msg', '');
+                showBoxMessage('req-rip-device-status-msg', '');
+                const toggle = document.getElementById('richiesta-riparazione-sent');
+                if (toggle) toggle.checked = true;
+            } catch (err) {
+                showBoxMessage('req-rip-msg', 'Errore di connessione al server.', 'error');
+            }
         });
     }
 

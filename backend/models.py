@@ -137,6 +137,7 @@ class Asset(db.Model):
             # Restituiamo None quando manca il seriale (lo stato resta "Da verificare" e serial_missing=True)
             "serial_number": self.serial_number,
             "serial_missing": self.serial_missing,
+            "warranty_until": self.warranty_until.strftime("%Y-%m-%d") if self.warranty_until else None,
             "status": self.status,
             "assigned_user_id": self.assigned_user_id,
             "assigned_to": owner_username,
@@ -146,6 +147,7 @@ class Asset(db.Model):
 
     def __repr__(self):
         return f'<Asset {self.name} - {self.serial_number} - {self.status}>'
+    
 
 
 # =====================================================================
