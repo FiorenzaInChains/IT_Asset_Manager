@@ -7,8 +7,9 @@ metadata:
   labels:
     app: nexus-web
 spec:
-  # 1 replica mantiene coerente il rate limiter in RAM (per scalare a >1 replica aggiungere Redis)
-  replicas: 1
+  # 2 repliche garantiscono continuità di servizio (zero downtime) in caso di crash o rolling update di un pod,
+  # mantenendo coerente il rate limiter grazie allo storage condiviso su Redis
+  replicas: 2
   selector:
     matchLabels:
       app: nexus-web
@@ -17,7 +18,8 @@ spec:
       labels:
         app: nexus-web
     spec:
-      # InitContainer: attende che MySQL risponda sulla porta 3306, poi applica le migrazioni e il seed idempotente
+      # InitContainer: attende MySQL e Redis, acquisisce un lock esclusivo su MySQL
+      # per evitare conflitti tra le 2 repliche, poi applica migrazioni e seed idempotente
       initContainers:
         - name: db-migrate-and-seed
           image: localhost:32000/nexus-backend:v1
@@ -32,17 +34,42 @@ spec:
             - -c
             - |
               python -c "
-              import os, socket, time
-              host = os.environ['MYSQL_HOST']
+              import os, socket, subprocess, time, urllib.parse, pymysql
+              mysql_host = os.environ['MYSQL_HOST']
               while True:
                   try:
-                      with socket.create_connection((host, 3306), timeout=2):
+                      with socket.create_connection((mysql_host, 3306), timeout=2):
                           break
                   except OSError:
                       print('In attesa di MySQL...')
                       time.sleep(2)
+              redis_uri = os.environ.get('RATELIMIT_STORAGE_URI', '')
+              if redis_uri.startswith('redis://'):
+                  parsed = urllib.parse.urlparse(redis_uri)
+                  r_host = parsed.hostname or 'redis'
+                  r_port = parsed.port or 6379
+                  while True:
+                      try:
+                          with socket.create_connection((r_host, r_port), timeout=2):
+                              break
+                      except OSError:
+                          print('In attesa di Redis...')
+                          time.sleep(2)
+              conn = pymysql.connect(
+                  host=mysql_host,
+                  user=os.environ['MYSQL_USER'],
+                  password=os.environ['MYSQL_PASSWORD'],
+                  database=os.environ['MYSQL_DATABASE'],
+              )
+              try:
+                  with conn.cursor() as cur:
+                      cur.execute('SELECT GET_LOCK(%s, %s)', ('nexus_db_init', 120))
+                      if cur.fetchone()[0] != 1:
+                          raise RuntimeError('Lock migrazioni MySQL non acquisito')
+                  subprocess.run(['sh', '-c', 'flask db upgrade && python seed.py'], check=True)
+              finally:
+                  conn.close()
               "
-              flask db upgrade && python seed.py
 
       containers:
         - name: nexus-web
@@ -58,7 +85,7 @@ spec:
                 name: nexus-config
             - secretRef:
                 name: nexus-secret
-          # Verifica che Flask/Gunicorn risponda correttamente sulla pagina iniziale /login
+          # Verifica che Flask/Gunicorn risponda correttamente su /health
           readinessProbe:
             httpGet:
               path: /health
@@ -80,7 +107,7 @@ spec:
               memory: "512Mi"
 
 ---
-# Service interno ClusterIP per esporre nexus-web verso l'Ingress HTTPS
+# Service interno ClusterIP per esporre nexus-web verso l'Ingress HTTPS (bilancia automaticamente tra i pod)
 apiVersion: v1
 kind: Service
 metadata:

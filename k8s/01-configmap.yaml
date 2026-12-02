@@ -10,7 +10,8 @@ data:
   MYSQL_DATABASE: "it_asset_manager"
   MYSQL_USER: "asset_user"
   FLASK_APP: "app.py"
-  # Rate limiting attivo in produzione su /login, /auth/activate, /auth/refresh, /auth/change-password
+  # Rate limiting condiviso tramite il Service interno Redis (supporta replicas > 1)
   RATELIMIT_ENABLED: "true"
-  # Abilita ProxyFix perché dietro all'Ingress NGINX di MicroK8s
+  RATELIMIT_STORAGE_URI: "redis://redis:6379/0"
+  # Abilita ProxyFix perché dietro all'Ingress di MicroK8s
   TRUST_PROXY: "true"

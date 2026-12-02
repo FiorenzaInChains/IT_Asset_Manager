@@ -20,6 +20,18 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:                        # Storage condiviso in memoria per Flask-Limiter (coerenza multi-worker/replica)
+    image: redis:7-alpine
+    container_name: nexus_redis
+    restart: always
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   web:                          # Servizio Web Flask basato su python 3.13-slim
     build:
       context: .                # Context dalla root per poter accedere sia a backend/ che a frontend/
@@ -27,7 +39,7 @@ services:
       target: dev               # Usa lo stage dev (include pytest e ruff per i test locali)
     container_name: flask_backend
     restart: always
-    command: gunicorn -w 1 --threads 4 -b 0.0.0.0:5000 app:app      # 1 worker + 4 thread per coerenza rate limiter
+    command: gunicorn -w 1 --threads 4 -b 0.0.0.0:5000 app:app      # Gunicorn WSGI con 4 thread concorrenti
     volumes:                    # Bind-mount per sviluppo locale, sincronizza codice con la macchina host
       - ./backend:/app
       - ./frontend:/frontend    # Mappa la cartella frontend nel container
@@ -35,10 +47,13 @@ services:
       - "5000:5000"
     env_file:                   # Caricamento variabili d'ambiente dal file .env
       - .env
-    environment:                # Forza l'hostname del DB sul nome del servizio Docker (letto da app.py)
+    environment:                # Forza gli hostname interni sui nomi dei servizi Docker
       - MYSQL_HOST=db
-    depends_on:                 # Flask si avvia solo quando MySQL ha superato l'healthcheck
+      - RATELIMIT_STORAGE_URI=redis://redis:6379/0
+    depends_on:                 # Flask si avvia solo quando MySQL e Redis hanno superato l'healthcheck
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - app-net
@@ -79,7 +94,7 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n  # Salva i workflow in modo persistente
     networks:
-      - app-net                   # Stessa rete di db e web: così n8n può parlare con MySQL
+      - app-net                   # Stessa rete di db e web: così n8n può parlare con le API di Nexus
   # ------------------------------------------------
 
 volumes:                        # Volumi persistenti globali
