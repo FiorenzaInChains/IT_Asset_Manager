@@ -17,6 +17,9 @@ from flask_jwt_extended import (
     get_jwt,
     get_jwt_identity,
     jwt_required,
+    set_access_cookies,
+    set_refresh_cookies,
+    unset_jwt_cookies,
     verify_jwt_in_request,
 )
 
@@ -113,6 +116,24 @@ def _issue_tokens_for_user(user):
     return access_token, refresh_token
 
 
+def _is_cookie_auth_request(data=None, explicit_only=False):
+    # Determina se la risposta deve impostare cookie HttpOnly anziché restituire i token nel JSON.
+    # Su /login controlla solo l'opt-in esplicito (use_cookies / X-Auth-Transport), così n8n e Bearer restano intatti.
+    if data and data.get('use_cookies') is True:
+        return True
+    if request.headers.get('X-Auth-Transport', '').lower() == 'cookie':
+        return True
+    if explicit_only:
+        return False
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header.startswith('Bearer '):
+        return False
+    return bool(
+        request.cookies.get('access_token_cookie')
+        or request.cookies.get('refresh_token_cookie')
+    )
+
+
 def _parse_warranty_until(raw_value):
     if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
         return None
@@ -144,8 +165,8 @@ def health_check():
 @limiter.limit("5 per minute")
 def login():
     # Endpoint per il login.
-    # Riceve username e password, verifica l'hash con Argon2id e genera una coppia access_token + refresh_token.
-    # Segnala inoltre se l'utente deve cambiare la password al primo accesso.
+    # Se riceve use_cookies=true (browser), imposta i cookie HttpOnly senza esporre i token nel JSON;
+    # altrimenti restituisce access_token e refresh_token nel body per client API / n8n.
     data = request.get_json()
 
     if not data or not data.get('username') or not data.get('password'):
@@ -172,10 +193,40 @@ def login():
     db.session.add(log)
     db.session.commit()
 
+    if _is_cookie_auth_request(data, explicit_only=True):
+        resp = jsonify({
+            "message": "Login effettuato",
+            "auth_mode": "cookies",
+            "username": user.username,
+            "full_name": user.full_name,
+            "role": user.role,
+            "must_change_password": user.must_change_password
+        })
+        set_access_cookies(resp, access_token)
+        set_refresh_cookies(resp, refresh_token)
+        return resp, 200
+
     return jsonify({
         "message": "Login effettuato",
         "access_token": access_token,
         "refresh_token": refresh_token,
+        "username": user.username,
+        "full_name": user.full_name,
+        "role": user.role,
+        "must_change_password": user.must_change_password
+    }), 200
+
+
+@api_bp.route('/auth/me', methods=['GET'])
+@jwt_required()
+def auth_me():
+    # Restituisce i dati anagrafici dell'utente autenticato (utile per verifiche di sessione con cookie HttpOnly)
+    user = db.session.get(User, int(get_jwt_identity()))
+    if not user or not user.is_active:
+        return jsonify({"error": "Utente non valido o disattivato."}), 401
+
+    return jsonify({
+        "id": user.id,
         "username": user.username,
         "full_name": user.full_name,
         "role": user.role,
@@ -613,7 +664,7 @@ def activate_account():
 @jwt_required(refresh=True)
 @limiter.limit("20 per minute")
 def refresh_token_route():
-    # Rinnova l'access_token usando un refresh_token valido.
+    # Rinnova l'access_token usando un refresh_token valido (cookie HttpOnly o header Bearer).
     # Applica la refresh token rotation: il vecchio refresh token viene revocato subito e ne viene emesso uno nuovo.
     current_user_id = int(get_jwt_identity())
     jwt_data = get_jwt()
@@ -640,6 +691,16 @@ def refresh_token_route():
     db.session.add(log)
     db.session.commit()
 
+    data = request.get_json(silent=True) or {}
+    if _is_cookie_auth_request(data):
+        resp = jsonify({
+            "message": "Sessione rinnovata",
+            "auth_mode": "cookies"
+        })
+        set_access_cookies(resp, new_access)
+        set_refresh_cookies(resp, new_refresh)
+        return resp, 200
+
     return jsonify({
         "access_token": new_access,
         "refresh_token": new_refresh
@@ -649,9 +710,9 @@ def refresh_token_route():
 @api_bp.route('/auth/logout', methods=['POST'])
 @jwt_required(verify_type=False)
 def logout_route():
-    # Effettua il logout lato server: accetta sia access token che refresh token,
-    # revoca tutti i refresh token attivi dell'utente e incrementa token_version
-    # invalidando all'istante la sessione corrente.
+    # Effettua il logout lato server: accetta sia cookie HttpOnly sia header Bearer,
+    # revoca tutti i refresh token attivi dell'utente, incrementa token_version
+    # ed elimina eventuali cookie JWT nel browser.
     current_user_id = int(get_jwt_identity())
     user = db.session.get(User, current_user_id)
     if not user:
@@ -671,7 +732,9 @@ def logout_route():
     db.session.add(log)
     db.session.commit()
 
-    return jsonify({"message": "Logout effettuato con successo."}), 200
+    resp = jsonify({"message": "Logout effettuato con successo."})
+    unset_jwt_cookies(resp)
+    return resp, 200
 
 
 @api_bp.route('/auth/change-password', methods=['POST'])
@@ -680,7 +743,7 @@ def logout_route():
 def change_password_route():
     # Permette all'utente autenticato di cambiare la propria password
     # (obbligatorio al primo accesso per l'admin iniziale con must_change_password=True).
-    # Revoca tutti i vecchi token ed emette una nuova coppia valida.
+    # Revoca tutti i vecchi token ed emette una nuova coppia valida (in cookie HttpOnly o JSON).
     data = request.get_json() or {}
     current_password = data.get('current_password') or data.get('old_password')
     new_password = data.get('new_password')
@@ -730,6 +793,16 @@ def change_password_route():
     )
     db.session.add(log)
     db.session.commit()
+
+    if _is_cookie_auth_request(data):
+        resp = jsonify({
+            "message": "Password aggiornata con successo.",
+            "auth_mode": "cookies",
+            "must_change_password": False
+        })
+        set_access_cookies(resp, new_access)
+        set_refresh_cookies(resp, new_refresh)
+        return resp, 200
 
     return jsonify({
         "message": "Password aggiornata con successo.",

@@ -939,3 +939,171 @@ class TestFrontendAlignmentEndpoints:
             json={"action": "rifiutata"},
             headers=auth(admin_token)
         ).status_code == 400
+
+
+# =====================================================================
+# 8. COOKIE HTTPONLY, PROTEZIONE CSRF, GARANZIE, RIPARAZIONI & DRY-RUN
+# =====================================================================
+
+def _extract_set_cookies(resp):
+    # Estrae mappa {nome_cookie: (valore, header_completo)} dagli header Set-Cookie della risposta
+    cookies = {}
+    for header in resp.headers.getlist("Set-Cookie"):
+        name_val = header.split(";", 1)[0]
+        if "=" in name_val:
+            k, v = name_val.split("=", 1)
+            cookies[k.strip()] = (v.strip(), header)
+    return cookies
+
+
+class TestCookieHttpOnlyAndNewFeatures:
+    def test_login_cookie_httponly_e_csrf(self, client, employee):
+        emp_user, _ = employee
+
+        # 1. Login in modalità cookie: non espone i token nel JSON e imposta cookie HttpOnly
+        login_resp = client.post(
+            url("/login"),
+            json={"username": emp_user, "password": EMPLOYEE_PASSWORD, "use_cookies": True}
+        )
+        assert login_resp.status_code == 200
+        body = login_resp.get_json()
+        assert body["auth_mode"] == "cookies"
+        assert "access_token" not in body
+        assert "refresh_token" not in body
+
+        cookies = _extract_set_cookies(login_resp)
+        assert "access_token_cookie" in cookies
+        assert "refresh_token_cookie" in cookies
+        assert "csrf_access_token" in cookies
+        assert "csrf_refresh_token" in cookies
+        assert "HttpOnly" in cookies["access_token_cookie"][1]
+        assert "HttpOnly" in cookies["refresh_token_cookie"][1]
+        assert "SameSite=Lax" in cookies["access_token_cookie"][1]
+
+        csrf_access = cookies["csrf_access_token"][0]
+        csrf_refresh = cookies["csrf_refresh_token"][0]
+
+        # 2. Richieste GET funzionano con i soli cookie (incluso /auth/me)
+        me_resp = client.get(url("/auth/me"))
+        assert me_resp.status_code == 200
+        assert me_resp.get_json()["username"] == emp_user
+
+        # 3. Richiesta mutativa POST senza header X-CSRF-TOKEN viene bloccata (401)
+        assert client.post(url("/assets"), json=new_asset()).status_code == 401
+
+        # 4. Con X-CSRF-TOKEN valido la richiesta POST riesce (201)
+        ok_post = client.post(
+            url("/assets"),
+            json=new_asset(),
+            headers={"X-CSRF-TOKEN": csrf_access}
+        )
+        assert ok_post.status_code == 201
+
+        # 5. Refresh tramite cookie HttpOnly + csrf_refresh_token ruota i cookie senza esporre token nel JSON
+        ref_resp = client.post(url("/auth/refresh"), headers={"X-CSRF-TOKEN": csrf_refresh})
+        assert ref_resp.status_code == 200
+        assert ref_resp.get_json()["auth_mode"] == "cookies"
+        assert "access_token" not in ref_resp.get_json()
+
+        new_cookies = _extract_set_cookies(ref_resp)
+        new_csrf_access = new_cookies["csrf_access_token"][0]
+
+        # 6. Logout via cookie revoca la sessione sul server e cancella i cookie nel browser
+        logout_resp = client.post(url("/auth/logout"), headers={"X-CSRF-TOKEN": new_csrf_access})
+        assert logout_resp.status_code == 200
+        assert client.get(url("/auth/me")).status_code == 401
+
+    def test_import_dry_run_non_salva_su_db(self, client, admin_token):
+        # Verifica la pre-validazione dry_run=true su CSV con 1 riga valida e 1 riga con utente inesistente
+        serial_ok = f"SN-DRY-{uid()}"
+        csv_bytes = io.BytesIO(
+            (
+                "Nome,Categoria,Modello,Seriale,Stato,Assegnatario\n"
+                f"PC Ok,Notebook,Dell,{serial_ok},In uso,admin\n"
+                f"PC Bad,Notebook,HP,SN-BAD-{uid()},In uso,utente_inesistente\n"
+            ).encode()
+        )
+        resp = client.post(
+            url("/assets/import?dry_run=true"),
+            headers=auth(admin_token),
+            data={"file": (csv_bytes, "dry_run.csv")},
+            content_type="multipart/form-data"
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["dry_run"] is True
+        assert data["righe_valide"] == 1
+        assert data["errori_count"] == 1
+        # In dry_run non deve aver salvato nulla sul DB
+        assert find_asset(client, admin_token, serial_ok) is None
+
+    def test_warranty_until_admin_only_e_filtro(self, client, admin_token, employee):
+        # Solo l'admin può impostare o modificare warranty_until; i filtri ?warranty= funzionano
+        _, emp_token = employee
+        assert client.post(
+            url("/assets"),
+            json=new_asset(warranty_until="2099-12-31"),
+            headers=auth(emp_token)
+        ).status_code == 403
+
+        assert client.post(
+            url("/assets"),
+            json=new_asset(warranty_until="data-non-valida"),
+            headers=auth(admin_token)
+        ).status_code == 400
+
+        id_valid = client.post(
+            url("/assets"),
+            json=new_asset(warranty_until="2099-12-31"),
+            headers=auth(admin_token)
+        ).get_json()["id"]
+        id_expired = client.post(
+            url("/assets"),
+            json=new_asset(warranty_until="2020-01-15"),
+            headers=auth(admin_token)
+        ).get_json()["id"]
+
+        valid_items = client.get(url("/assets?warranty=valid"), headers=auth(admin_token)).get_json()
+        expired_items = client.get(url("/assets?warranty=expired"), headers=auth(admin_token)).get_json()
+        assert any(a["id"] == id_valid for a in valid_items)
+        assert all(a["id"] != id_expired for a in valid_items)
+        assert any(a["id"] == id_expired for a in expired_items)
+
+        assert client.put(
+            url(f"/assets/{id_valid}"),
+            json={"warranty_until": "2030-06-01"},
+            headers=auth(admin_token)
+        ).status_code == 200
+        updated = client.get(url(f"/assets/{id_valid}"), headers=auth(admin_token)).get_json()
+        assert updated["warranty_until"] == "2030-06-01"
+
+    def test_richiesta_riparazione_e_approvazione(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+
+        # Senza asset_id deve restituire 400
+        assert client.post(
+            url("/notifications"),
+            json={"type": "Richiesta Riparazione", "message": "Guasto generico"},
+            headers=auth(emp_token)
+        ).status_code == 400
+
+        asset = new_asset(assigned_to=emp_user, name=f"Riparabile-{uid()}")
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        notif_resp = client.post(
+            url("/notifications"),
+            json={"type": "Richiesta Riparazione", "asset_id": asset_id, "message": "Non si accende più"},
+            headers=auth(emp_token)
+        )
+        assert notif_resp.status_code == 201
+        notif_id = notif_resp.get_json()["id"]
+
+        # L'admin accetta la richiesta -> l'asset passa automaticamente a "In riparazione"
+        assert client.put(
+            url(f"/notifications/{notif_id}/resolve"),
+            json={"action": "approvata"},
+            headers=auth(admin_token)
+        ).status_code == 200
+
+        updated = client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).get_json()
+        assert updated["status"] == "In riparazione"
