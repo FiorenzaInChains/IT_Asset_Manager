@@ -1107,3 +1107,116 @@ class TestCookieHttpOnlyAndNewFeatures:
 
         updated = client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).get_json()
         assert updated["status"] == "In riparazione"
+        
+# =====================================================================
+# 9. CONFORMITÀ GDPR (EXPORT, ANONIMIZZAZIONE, REDAZIONE PII, RETENTION, PRIVACY)
+# =====================================================================
+
+class TestGdprCompliance:
+    def test_privacy_notice_pubblica(self, client):
+        # La pagina informativa /privacy deve essere accessibile senza login
+        resp = client.get(url("/privacy"))
+        assert resp.status_code == 200
+        assert "Informativa sul Trattamento dei Dati Personali" in resp.get_data(as_text=True)
+
+    def test_gdpr_export_me_e_admin_json_e_pdf(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+        uid_emp = user_id(client, admin_token, emp_user)
+
+        assert client.get(url("/users/me/gdpr-export")).status_code == 401
+        assert client.get(url(f"/users/{uid_emp}/gdpr-export"), headers=auth(emp_token)).status_code == 403
+
+        # Il dipendente esporta i propri dati in JSON e in PDF
+        me_json = client.get(url("/users/me/gdpr-export"), headers=auth(emp_token))
+        assert me_json.status_code == 200
+        data = me_json.get_json()
+        assert data["profile"]["username"] == emp_user
+        assert "assigned_assets" in data
+        assert "audit_logs" in data
+
+        me_pdf = client.get(url("/users/me/gdpr-export?format=pdf"), headers=auth(emp_token))
+        assert me_pdf.status_code == 200
+        assert me_pdf.data.startswith(b"%PDF")
+
+        # L'Admin esporta i dati dello specifico utente
+        adm_json = client.get(url(f"/users/{uid_emp}/gdpr-export"), headers=auth(admin_token))
+        assert adm_json.status_code == 200
+        assert adm_json.get_json()["profile"]["id"] == uid_emp
+
+    def test_gdpr_erase_admin_only_rientro_beni_e_anonimizzazione(self, client, admin_token, employee):
+        emp_user, emp_token = employee
+        uid_emp = user_id(client, admin_token, emp_user)
+
+        asset = new_asset(assigned_to=emp_user, name=f"GdprAsset-{uid()}")
+        asset_id = client.post(url("/assets"), json=asset, headers=auth(admin_token)).get_json()["id"]
+
+        # Un dipendente non può eseguire gdpr-erase
+        assert client.delete(url(f"/users/{uid_emp}/gdpr-erase"), headers=auth(emp_token)).status_code == 403
+
+        # Senza gestire i beni assegnati -> 409 Conflict
+        assert client.delete(url(f"/users/{uid_emp}/gdpr-erase"), headers=auth(admin_token)).status_code == 409
+
+        # Admin esegue anonimizzazione con rientro in magazzino
+        erase_resp = client.delete(
+            url(f"/users/{uid_emp}/gdpr-erase"),
+            json={"unassign_assets": True},
+            headers=auth(admin_token)
+        )
+        assert erase_resp.status_code == 200
+        assert erase_resp.get_json()["anonymized_username"] == f"deleted_user_{uid_emp}"
+
+        # Il token del dipendente è immediatamente revocato e il bene è in magazzino
+        assert client.get(url("/assets"), headers=auth(emp_token)).status_code == 401
+        updated_asset = client.get(url(f"/assets/{asset_id}"), headers=auth(admin_token)).get_json()
+        assert updated_asset["assigned_to"] is None
+        assert updated_asset["status"] == "In magazzino"
+
+        # Profilo utente anonimizzato su GET /users, e seconda cancellazione bloccata (400)
+        users = client.get(url("/users"), headers=auth(admin_token)).get_json()
+        erased_u = next(u for u in users if u["id"] == uid_emp)
+        assert erased_u["username"] == f"deleted_user_{uid_emp}"
+        assert erased_u["full_name"] == "Utente Rimosso"
+        assert erased_u["gdpr_erased_at"] is not None
+
+        assert client.delete(url(f"/users/{uid_emp}/gdpr-erase"), headers=auth(admin_token)).status_code == 400
+        assert client.post(url(f"/users/{uid_emp}/reset"), headers=auth(admin_token)).status_code == 400
+
+    def test_audit_log_redazione_pii(self):
+        from models import AuditLog
+
+        redacted = AuditLog.redact_pii({
+            "email": "mario@azienda.com",
+            "full_name": "Mario Rossi",
+            "password": "Segreta!123",
+            "role": "dipendente",
+        })
+        assert redacted["email"] == "[REDACTED]"
+        assert redacted["full_name"] == "[REDACTED]"
+        assert redacted["password"] == "[REDACTED]"
+        assert redacted["role"] == "dipendente"
+
+    def test_cli_purge_audit_logs_retention(self, admin_token, client):
+        from datetime import timedelta
+
+        from database import db
+        from models import AuditLog, utcnow_naive
+
+        # Genera almeno un log recente poi inserisce un log scaduto (>400 giorni)
+        client.get(url("/users"), headers=auth(admin_token))
+        with app.app_context():
+            old_log = AuditLog(
+                actor_user_id=None,
+                action="OLD_TEST_EVENT",
+                entity_type="System",
+                timestamp=utcnow_naive() - timedelta(days=400),
+            )
+            db.session.add(old_log)
+            db.session.commit()
+            old_id = old_log.id
+
+        runner = app.test_cli_runner()
+        result = runner.invoke(args=["purge-audit-logs", "--days", "365"])
+        assert result.exit_code == 0, result.output
+
+        with app.app_context():
+            assert db.session.get(AuditLog, old_id) is None
