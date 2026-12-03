@@ -589,7 +589,7 @@ async function loadAdminUsers() {
         if (totalEl) totalEl.textContent = users.length;
         if (secureEl) secureEl.textContent = users.filter(u => u.is_active && !u.must_change_password).length;
         if (fixEl) fixEl.textContent = users.filter(u => u.is_active && u.must_change_password).length;
-        if (pendingEl) pendingEl.textContent = users.filter(u => !u.is_active).length;
+        if (pendingEl) pendingEl.textContent = users.filter(u => !u.is_active && !u.gdpr_erased_at).length;
 
         if (users.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nessun utente presente.</td></tr>';
@@ -599,7 +599,9 @@ async function loadAdminUsers() {
         const currentUser = getStoredUser() || {};
 
         tbody.innerHTML = users.map(u => {
-            const statusPill = u.is_active
+            const isErased = Boolean(u.gdpr_erased_at);
+
+            let statusPill = u.is_active
                 ? '<span class="pill ok">Attivo</span>'
                 : '<span class="pill warn">In attesa</span>';
 
@@ -610,8 +612,21 @@ async function loadAdminUsers() {
                 securityPill = '<span class="pill warn">Cambio richiesto</span>';
             }
 
-            const deactivateBtn = (u.is_active && u.username !== currentUser.username)
+            if (isErased) {
+                statusPill = '<span class="pill bad">Anonimizzato GDPR</span>';
+                securityPill = '<span class="pill none">Dati rimossi</span>';
+            }
+
+            const resetBtn = isErased
+                ? ''
+                : `<button type="button" class="btn small sec" onclick="resetAdminUserPassword(${u.id}, '${escapeHtml(u.username)}')">Reset PWD</button>`;
+
+            const deactivateBtn = (!isErased && u.is_active && u.username !== currentUser.username)
                 ? `<button type="button" class="btn small" style="background-color:#ef4444; color:#fff;" onclick="deactivateAdminUser(${u.id}, '${escapeHtml(u.username)}', ${u.devices_count || 0})">Disattiva</button>`
+                : '';
+
+            const gdprBtn = (!isErased && u.username !== currentUser.username)
+                ? `<button type="button" class="btn small sec" style="border-color:#C5221F; color:#C5221F;" onclick="gdprEraseAdminUser(${u.id}, '${escapeHtml(u.username)}', ${u.devices_count || 0})">Anonimizza GDPR</button>`
                 : '';
 
             return `
@@ -623,8 +638,9 @@ async function loadAdminUsers() {
                     <td>${u.devices_count || 0} dispositivi</td>
                     <td style="display:flex; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="btn small sec" onclick="viewUserAssets(${u.id}, '${escapeHtml(u.username)}')">Visualizza beni</button>
-                        <button type="button" class="btn small sec" onclick="resetAdminUserPassword(${u.id}, '${escapeHtml(u.username)}')">Reset PWD</button>
+                        ${resetBtn}
                         ${deactivateBtn}
+                        ${gdprBtn}
                     </td>
                 </tr>
             `;
@@ -759,6 +775,62 @@ async function deactivateAdminUser(userId, username, devicesCount) {
     }
 }
 window.deactivateAdminUser = deactivateAdminUser;
+
+async function gdprEraseAdminUser(userId, username, devicesCount) {
+    if (!confirm(
+        `ATTENZIONE (Art. 17 GDPR): vuoi anonimizzare definitivamente i dati personali di "${username}"?\n` +
+        `L'operazione è irreversibile: username, nome ed email saranno sostituiti in modo anonimo.`
+    )) {
+        return;
+    }
+
+    let payload = {};
+    if (devicesCount > 0) {
+        const choice = prompt(
+            `L'utente "${username}" ha ${devicesCount} dispositivi assegnati.\n` +
+            `Inserisci lo username a cui riassegnarli, oppure lascia vuoto e premi OK per spostarli in magazzino:`,
+            ''
+        );
+        if (choice === null) return;
+        const target = choice.trim();
+        payload = target ? { reassign_to: target } : { unassign_assets: true };
+    }
+
+    try {
+        let res = await apiFetch(`/users/${userId}/gdpr-erase`, {
+            method: 'DELETE',
+            body: JSON.stringify(payload)
+        });
+        let data = await res.json().catch(() => ({}));
+
+        if (res.status === 409) {
+            const choice = prompt(
+                `${data.error}\n\nInserisci lo username destinatario oppure lascia vuoto per spostare i beni in magazzino:`,
+                ''
+            );
+            if (choice === null) return;
+            const target = choice.trim();
+            payload = target ? { reassign_to: target } : { unassign_assets: true };
+
+            res = await apiFetch(`/users/${userId}/gdpr-erase`, {
+                method: 'DELETE',
+                body: JSON.stringify(payload)
+            });
+            data = await res.json().catch(() => ({}));
+        }
+
+        if (!res.ok) {
+            showBoxMessage('admin-utenti-action-msg', data.error || 'Errore durante l\'anonimizzazione GDPR.', 'error');
+            return;
+        }
+
+        showBoxMessage('admin-utenti-action-msg', data.message || `Utente "${username}" anonimizzato.`, 'success');
+        loadAdminUsers();
+    } catch (e) {
+        showBoxMessage('admin-utenti-action-msg', 'Errore di connessione.', 'error');
+    }
+}
+window.gdprEraseAdminUser = gdprEraseAdminUser;
 
 // Caricamento inventario admin da backend (GET /assets)
 async function loadAdminInventory() {
@@ -1831,6 +1903,32 @@ async function esportaFile(formato) {
     }
 }
 window.esportaFile = esportaFile;
+
+// Esportazione dati personali GDPR dell'utente loggato (GET /users/me/gdpr-export)
+async function exportMyGdprData(format = 'json') {
+    try {
+        // Endpoint da implementare in routes.py: deve restituire SOLO i dati dell'utente corrente
+        const res = await apiFetch(`/users/me/gdpr-export?format=${encodeURIComponent(format)}`);
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || `Esportazione non riuscita (HTTP ${res.status}).`);
+        }
+
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `i_miei_dati_nexus.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        a.remove();
+    } catch (err) {
+        alert(err.message || 'Errore durante l\'esportazione dei dati.');
+    }
+}
+window.exportMyGdprData = exportMyGdprData;
 
 // Importazione file con Pre-validazione preventiva (POST /assets/import)
 async function importaExcel() {

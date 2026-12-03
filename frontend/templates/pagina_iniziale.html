@@ -267,6 +267,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
             <a href="#attivazione">Attiva il tuo account - Nuova password</a>
             <a href="#cambio-password">Cambio password obbligatorio (Admin)</a>
             <a href="#password-dimenticata">Password dimenticata?</a>
+            <a href="/privacy">Informativa Privacy (GDPR)</a>
         </div>
     </div>
 </div>
@@ -432,6 +433,7 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
         <button type="submit" class="btn">Cerca</button>
         <a href="#dispositivo-form" class="btn sec" onclick="if (window.resetEmployeeDeviceForm) resetEmployeeDeviceForm();">+ Nuovo dispositivo</a>
         <a href="#richiesta-riparazione" class="btn sec">Richiedi riparazione</a>
+        <button type="button" class="btn sec" onclick="exportMyGdprData('json')">Esporta i miei dati (GDPR)</button>
     </form>
 
     <div class="table-wrap">
@@ -1086,6 +1088,6 @@ td a.row:hover { color: var(--focus); text-decoration: underline; }
 </section>
 
 <!-- Inclusione dello script JS esterno principale -->
-<script src="/js/main.js?v=3"></script>
+<script src="/js/main.js?v=4"></script>
 </body>
 </html>
