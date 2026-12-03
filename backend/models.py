@@ -5,6 +5,21 @@ from sqlalchemy import event
 
 from database import db
 
+# Chiavi contenenti dati personali o credenziali da oscurare nei log di Audit (Art. 5(1)(c) GDPR)
+AUDIT_PII_KEYS = frozenset({
+    'email',
+    'full_name',
+    'password',
+    'password_hash',
+    'current_password',
+    'new_password',
+    'activation_code',
+    'code',
+    'access_token',
+    'refresh_token',
+    'token_hash',
+})
+
 
 # Funzione helper per ottenere l'orario UTC corrente senza fuso orario (naive),
 # compatibile con Python 3.13+ e con le colonne DATETIME di MySQL
@@ -45,6 +60,9 @@ class User(db.Model):
 
     # Data e ora dell'ultimo cambio password (utile per audit e storico)
     password_changed_at = db.Column(db.DateTime, default=utcnow_naive)
+
+    # Data di eventuale anonimizzazione per richiesta/procedura GDPR Art. 17 (NULL = mai anonimizzato)
+    gdpr_erased_at = db.Column(db.DateTime, nullable=True)
 
     # Contatore incrementato a ogni reset/logout/cambio password per revocare all'istante tutti i vecchi JWT
     token_version = db.Column(db.Integer, default=0, server_default='0', nullable=False)
@@ -147,7 +165,6 @@ class Asset(db.Model):
 
     def __repr__(self):
         return f'<Asset {self.name} - {self.serial_number} - {self.status}>'
-    
 
 
 # =====================================================================
@@ -280,6 +297,21 @@ class AuditLog(db.Model):
 
     # Data e ora esatta in cui è avvenuta l'operazione
     timestamp = db.Column(db.DateTime, default=utcnow_naive)
+
+    @staticmethod
+    def redact_pii(data):
+        # Oscura eventuali campi personali o credenziali non necessari ai fini dell'audit (Art. 5(1)(c) GDPR)
+        if not isinstance(data, dict):
+            return data
+        cleaned = {}
+        for key, value in data.items():
+            if key in AUDIT_PII_KEYS:
+                cleaned[key] = '[REDACTED]'
+            elif isinstance(value, dict):
+                cleaned[key] = AuditLog.redact_pii(value)
+            else:
+                cleaned[key] = value
+        return cleaned
 
     def __repr__(self):
         return f'<AuditLog {self.action} by {self.actor_user_id}>'

@@ -128,7 +128,7 @@ I manifest Kubernetes sono nella cartella `k8s/`. L'immagine Docker (`backend/Do
 
 ### 1. Abilita gli addon necessari su MicroK8s
 ```bash
-microk8s enable dns storage ingress registry
+microk8s enable dns hostpath-storage ingress registry
 ```
 
 ### 2. Costruisci e pubblica l'immagine sul registry locale di MicroK8s

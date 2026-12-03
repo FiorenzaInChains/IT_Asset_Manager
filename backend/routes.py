@@ -134,6 +134,13 @@ def _is_cookie_auth_request(data=None, explicit_only=False):
     )
 
 
+def _audit_json(payload):
+    # Serializza i dettagli dell'AuditLog applicando prima la redazione PII (Art. 5(1)(c) GDPR)
+    if payload is None:
+        return None
+    return json.dumps(AuditLog.redact_pii(payload))
+
+
 def _parse_warranty_until(raw_value):
     if raw_value is None or (isinstance(raw_value, str) and not raw_value.strip()):
         return None
@@ -143,6 +150,89 @@ def _parse_warranty_until(raw_value):
             cleaned = cleaned.split('T', 1)[0]
         return datetime.strptime(cleaned, "%Y-%m-%d")
     raise ValueError("Formato data garanzia non valido (atteso YYYY-MM-DD).")
+
+
+def _build_gdpr_export_data(user):
+    # Raccoglie tutti i dati personali e operativi associati all'utente (Art. 15 e 20 GDPR)
+    assets = Asset.query.filter(
+        (Asset.assigned_user_id == user.id) | (Asset.assigned_to == user.username)
+    ).order_by(Asset.id).all()
+
+    notifications = Notification.query.filter_by(user_id=user.id).order_by(Notification.id).all()
+
+    logs = AuditLog.query.filter_by(actor_user_id=user.id).order_by(
+        AuditLog.timestamp.desc(), AuditLog.id.desc()
+    ).all()
+
+    return {
+        "exported_at": utcnow_naive().isoformat(),
+        "profile": {
+            "id": user.id,
+            "username": user.username,
+            "full_name": user.full_name,
+            "email": user.email,
+            "role": user.role,
+            "is_active": user.is_active,
+            "created_at": user.created_at.isoformat() if user.created_at else None,
+            "must_change_password": user.must_change_password,
+            "gdpr_erased_at": user.gdpr_erased_at.isoformat() if user.gdpr_erased_at else None,
+        },
+        "assigned_assets": [a.to_dict() for a in assets],
+        "notifications_created": [n.to_dict() for n in notifications],
+        "audit_logs": [
+            {
+                "id": log.id,
+                "action": log.action,
+                "entity_type": log.entity_type,
+                "entity_id": log.entity_id,
+                "timestamp": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            for log in logs
+        ],
+    }
+
+
+def _export_gdpr_pdf(export_data):
+    # Genera un file PDF leggibile con i dati personali esportati (portabilità GDPR)
+    output = BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=A4)
+    styles = getSampleStyleSheet()
+    elements = []
+
+    profile = export_data["profile"]
+    elements.append(Paragraph("<b>Nexus - Esportazione Dati Personali (GDPR Art. 15/20)</b>", styles['Title']))
+    elements.append(Paragraph(f"Data export: {export_data['exported_at']}", styles['Normal']))
+
+    profile_rows = [
+        ["Campo", "Valore"],
+        ["ID Utente", str(profile["id"])],
+        ["Username", str(profile["username"])],
+        ["Nome Completo", str(profile["full_name"])],
+        ["Email", str(profile["email"])],
+        ["Ruolo", str(profile["role"])],
+        ["Account Attivo", "Si" if profile["is_active"] else "No"],
+        ["Dispositivi Assegnati", str(len(export_data["assigned_assets"]))],
+        ["Notifiche Inviate", str(len(export_data["notifications_created"]))],
+        ["Eventi Audit", str(len(export_data["audit_logs"]))],
+    ]
+    table = Table(profile_rows, colWidths=[160, 320])
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#9B72CF')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+    ]))
+    elements.append(table)
+    doc.build(elements)
+    output.seek(0)
+
+    return send_file(
+        output,
+        mimetype='application/pdf',
+        as_attachment=True,
+        download_name=f"gdpr_export_{profile['username']}.pdf"
+    )
 
 
 # Endpoint leggero di healthcheck per Kubernetes/Docker (verifica risposta Flask e connessione MySQL)
@@ -250,7 +340,7 @@ def forgot_password():
         or_(User.username == identifier, User.email == identifier)
     ).first()
 
-    if user:
+    if user and user.gdpr_erased_at is None:
         # Evita di creare notifiche duplicate se ne esiste già una aperta per questo utente
         existing = Notification.query.filter_by(
             user_id=user.id,
@@ -276,7 +366,7 @@ def forgot_password():
                 action="FORGOT_PASSWORD_REQUEST",
                 entity_type="User",
                 entity_id=user.id,
-                after_json=json.dumps({"username": user.username})
+                after_json=_audit_json({"user_id": user.id})
             ))
             db.session.commit()
 
@@ -332,6 +422,7 @@ def get_users():
             "role": u.role,
             "is_active": u.is_active,
             "must_change_password": u.must_change_password,
+            "gdpr_erased_at": u.gdpr_erased_at.isoformat() if u.gdpr_erased_at else None,
             "devices_count": counts_by_user_id.get(u.id, 0)
         }
 
@@ -402,7 +493,7 @@ def create_user():
         action="CREATE_USER",
         entity_type="User",
         entity_id=nuovo_utente.id,
-        after_json=json.dumps({"username": nuovo_utente.username, "role": nuovo_utente.role})
+        after_json=_audit_json({"username": nuovo_utente.username, "role": nuovo_utente.role})
     )
     db.session.add(log)
     db.session.commit()
@@ -472,7 +563,7 @@ def deactivate_user(user_id):
                 return jsonify({"error": "L'utente destinatario deve essere diverso e attivo."}), 400
 
             for asset in user_assets:
-                before_asset = json.dumps({
+                before_asset = _audit_json({
                     "assigned_user_id": asset.assigned_user_id,
                     "assigned_to": asset.assigned_to
                 })
@@ -484,7 +575,7 @@ def deactivate_user(user_id):
                     entity_type="Asset",
                     entity_id=asset.id,
                     before_json=before_asset,
-                    after_json=json.dumps({
+                    after_json=_audit_json({
                         "assigned_user_id": target_user.id,
                         "assigned_to": target_user.username
                     })
@@ -492,7 +583,7 @@ def deactivate_user(user_id):
         elif unassign_assets:
             # Rientro controllato dei beni in magazzino
             for asset in user_assets:
-                before_asset = json.dumps({
+                before_asset = _audit_json({
                     "assigned_user_id": asset.assigned_user_id,
                     "assigned_to": asset.assigned_to,
                     "status": asset.status
@@ -507,7 +598,7 @@ def deactivate_user(user_id):
                     entity_type="Asset",
                     entity_id=asset.id,
                     before_json=before_asset,
-                    after_json=json.dumps({
+                    after_json=_audit_json({
                         "assigned_user_id": None,
                         "assigned_to": None,
                         "status": asset.status
@@ -523,7 +614,7 @@ def deactivate_user(user_id):
             }), 409
 
     now = utcnow_naive()
-    before_user = json.dumps({"username": user.username, "is_active": user.is_active})
+    before_user = _audit_json({"username": user.username, "is_active": user.is_active})
 
     # Disattivazione logica + revoca immediata di tutti i token e codici pendenti
     user.is_active = False
@@ -538,7 +629,7 @@ def deactivate_user(user_id):
         entity_type="User",
         entity_id=user.id,
         before_json=before_user,
-        after_json=json.dumps({
+        after_json=_audit_json({
             "username": user.username,
             "is_active": False,
             "reassigned_assets_count": len(user_assets)
@@ -552,6 +643,184 @@ def deactivate_user(user_id):
     }), 200
 
 
+@api_bp.route('/users/me/gdpr-export', methods=['GET'])
+@jwt_required()
+def export_my_gdpr_data():
+    # Consente a qualsiasi utente autenticato di esportare tutti i propri dati personali (Art. 15 e 20 GDPR)
+    current_user_id = int(get_jwt_identity())
+    user = db.session.get(User, current_user_id)
+    if not user or not user.is_active:
+        return jsonify({"error": "Utente non valido o disattivato."}), 401
+
+    export_data = _build_gdpr_export_data(user)
+    formato = request.args.get('format', 'json').strip().lower()
+
+    db.session.add(AuditLog(
+        actor_user_id=current_user_id,
+        action="GDPR_EXPORT",
+        entity_type="User",
+        entity_id=user.id,
+        after_json=_audit_json({"target_user_id": user.id, "format": formato})
+    ))
+    db.session.commit()
+
+    if formato == 'pdf':
+        return _export_gdpr_pdf(export_data)
+    return jsonify(export_data), 200
+
+
+@api_bp.route('/users/<int:user_id>/gdpr-export', methods=['GET'])
+@admin_required
+def export_user_gdpr_data(user_id):
+    # Consente all'Admin di esportare i dati personali di uno specifico utente (Art. 15 e 20 GDPR)
+    user = db.session.get(User, user_id)
+    if not user:
+        return jsonify({"error": "Utente non trovato."}), 404
+
+    current_admin_id = int(get_jwt_identity())
+    export_data = _build_gdpr_export_data(user)
+    formato = request.args.get('format', 'json').strip().lower()
+
+    db.session.add(AuditLog(
+        actor_user_id=current_admin_id,
+        action="GDPR_EXPORT",
+        entity_type="User",
+        entity_id=user.id,
+        after_json=_audit_json({"target_user_id": user.id, "format": formato})
+    ))
+    db.session.commit()
+
+    if formato == 'pdf':
+        return _export_gdpr_pdf(export_data)
+    return jsonify(export_data), 200
+
+
+@api_bp.route('/users/<int:user_id>/gdpr-erase', methods=['DELETE'])
+@admin_required
+def gdpr_erase_user(user_id):
+    # Anonimizzazione definitiva dei dati personali dell'utente (Art. 17 GDPR - Diritto all'oblio),
+    # riservata all'Admin: prima recupera/riassegna eventuali dispositivi aziendali,
+    # poi sostituisce i dati identificativi mantenendo l'integrità referenziale e l'immutabilità di AuditLog.
+    current_admin_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
+    if not user:
+        return jsonify({"error": "Utente non trovato."}), 404
+
+    if user.id == current_admin_id:
+        return jsonify({"error": "Non puoi anonimizzare il tuo stesso account."}), 400
+
+    if user.gdpr_erased_at is not None:
+        return jsonify({"error": "L'utente è già stato anonimizzato secondo il GDPR."}), 400
+
+    data = request.get_json(silent=True) or {}
+    user_assets = Asset.query.filter(
+        (Asset.assigned_user_id == user.id) | (Asset.assigned_to == user.username)
+    ).all()
+
+    reassign_user_id = data.get('reassign_to_user_id')
+    reassign_username = data.get('reassign_to')
+    unassign_assets = bool(data.get('unassign_assets', False))
+
+    if user_assets:
+        if reassign_user_id or reassign_username:
+            target_user = (
+                db.session.get(User, int(reassign_user_id))
+                if reassign_user_id
+                else User.query.filter_by(username=reassign_username).first()
+            )
+            if not target_user:
+                return jsonify({"error": "Utente destinatario per la riassegnazione non trovato."}), 404
+            if not target_user.is_active or target_user.id == user.id:
+                return jsonify({"error": "L'utente destinatario deve essere diverso e attivo."}), 400
+
+            for asset in user_assets:
+                before_asset = _audit_json({
+                    "assigned_user_id": asset.assigned_user_id,
+                    "status": asset.status
+                })
+                asset.assigned_user_id = target_user.id
+                asset.assigned_to = target_user.username
+                db.session.add(AuditLog(
+                    actor_user_id=current_admin_id,
+                    action="REASSIGN_ASSET",
+                    entity_type="Asset",
+                    entity_id=asset.id,
+                    before_json=before_asset,
+                    after_json=_audit_json({
+                        "assigned_user_id": target_user.id,
+                        "assigned_to": target_user.username
+                    })
+                ))
+        elif unassign_assets:
+            for asset in user_assets:
+                before_asset = _audit_json({
+                    "assigned_user_id": asset.assigned_user_id,
+                    "status": asset.status
+                })
+                asset.assigned_user_id = None
+                asset.assigned_to = None
+                if asset.status == "In uso":
+                    asset.status = "In magazzino"
+                db.session.add(AuditLog(
+                    actor_user_id=current_admin_id,
+                    action="UNASSIGN_ASSET",
+                    entity_type="Asset",
+                    entity_id=asset.id,
+                    before_json=before_asset,
+                    after_json=_audit_json({
+                        "assigned_user_id": None,
+                        "assigned_to": None,
+                        "status": asset.status
+                    })
+                ))
+        else:
+            return jsonify({
+                "error": (
+                    f"L'utente ha {len(user_assets)} dispositivi assegnati. "
+                    "Specifica 'reassign_to' (o 'reassign_to_user_id') oppure 'unassign_assets': true."
+                )
+            }), 409
+
+    now = utcnow_naive()
+    user.username = f"deleted_user_{user.id}"
+    user.email = f"deleted_{user.id}@anonymized.local"
+    user.full_name = "Utente Rimosso"
+    user.password_hash = None
+    user.is_active = False
+    user.must_change_password = False
+    user.gdpr_erased_at = now
+    user.token_version += 1
+
+    RefreshToken.query.filter_by(user_id=user.id, revoked_at=None).update({"revoked_at": now})
+    ActivationToken.query.filter_by(user_id=user.id).delete()
+
+    # Rimuove eventuali testi con riferimenti personali dalle notifiche account create dall'utente
+    personal_notifs = Notification.query.filter(
+        Notification.user_id == user.id,
+        Notification.type.in_(("Recupero Password", "Cambio Credenziali"))
+    ).all()
+    for notif in personal_notifs:
+        notif.message = f"[{notif.type}] Dati utente anonimizzati (GDPR)"
+
+    db.session.add(AuditLog(
+        actor_user_id=current_admin_id,
+        action="GDPR_ERASE",
+        entity_type="User",
+        entity_id=user.id,
+        after_json=_audit_json({
+            "erased_user_id": user.id,
+            "reassigned_assets_count": len(user_assets)
+        })
+    ))
+    db.session.commit()
+
+    return jsonify({
+        "message": f"Dati personali utente anonimizzati secondo il GDPR ({user.username}).",
+        "anonymized_username": user.username,
+        "reassigned_assets_count": len(user_assets)
+    }), 200
+
+
 @api_bp.route('/users/<int:user_id>/reset', methods=['POST'])
 @admin_required
 def reset_user_password(user_id):
@@ -560,8 +829,11 @@ def reset_user_password(user_id):
     if not user:
         return jsonify({"error": "Utente non trovato"}), 404
 
+    if user.gdpr_erased_at is not None:
+        return jsonify({"error": "Impossibile resettare un utente già anonimizzato (GDPR)."}), 400
+
     now = utcnow_naive()
-    before_state = json.dumps({"is_active": user.is_active})
+    before_state = _audit_json({"is_active": user.is_active})
 
     # 1. Disattiva l'utente e cancella la vecchia password (torna NULL fino a riattivazione)
     user.is_active = False
@@ -594,7 +866,7 @@ def reset_user_password(user_id):
         entity_type="User",
         entity_id=user.id,
         before_json=before_state,
-        after_json=json.dumps({"username": user.username, "is_active": False, "status": "resetted"})
+        after_json=_audit_json({"username": user.username, "is_active": False, "status": "resetted"})
     )
     db.session.add(log)
     db.session.commit()
@@ -770,7 +1042,7 @@ def change_password_route():
         return jsonify({"error": pwd_error}), 400
 
     now = utcnow_naive()
-    before_state = json.dumps({"must_change_password": user.must_change_password})
+    before_state = _audit_json({"must_change_password": user.must_change_password})
 
     # Aggiorna password, sblocca must_change_password e revoca tutte le sessioni precedenti
     user.password_hash = hash_password(new_password)
@@ -789,7 +1061,7 @@ def change_password_route():
         entity_type="User",
         entity_id=user.id,
         before_json=before_state,
-        after_json=json.dumps({"must_change_password": False})
+        after_json=_audit_json({"must_change_password": False})
     )
     db.session.add(log)
     db.session.commit()
@@ -1022,7 +1294,7 @@ def create_asset():
         action="CREATE_ASSET",
         entity_type="Asset",
         entity_id=nuovo_asset.id,
-        after_json=json.dumps(nuovo_asset.to_dict())
+        after_json=_audit_json(nuovo_asset.to_dict())
     )
     db.session.add(log)
     db.session.commit()
@@ -1188,8 +1460,8 @@ def update_asset(asset_id):
         action=action_name,
         entity_type="Asset",
         entity_id=asset.id,
-        before_json=json.dumps(before_snapshot),
-        after_json=json.dumps(after_snapshot)
+        before_json=_audit_json(before_snapshot),
+        after_json=_audit_json(after_snapshot)
     ))
     db.session.commit()
 
@@ -1219,7 +1491,7 @@ def delete_asset(asset_id):
         action="DELETE_ASSET",
         entity_type="Asset",
         entity_id=asset_id,
-        before_json=json.dumps(before_snapshot),
+        before_json=_audit_json(before_snapshot),
         after_json=None
     ))
     db.session.commit()
@@ -1298,7 +1570,7 @@ def create_notification():
         action="CREATE_NOTIFICATION",
         entity_type="Notification",
         entity_id=nuova_notifica.id,
-        after_json=json.dumps(nuova_notifica.to_dict())
+        after_json=_audit_json(nuova_notifica.to_dict())
     ))
     db.session.commit()
 
@@ -1356,8 +1628,8 @@ def resolve_notification(notif_id):
             action="UPDATE_ASSET",
             entity_type="Asset",
             entity_id=notifica.asset.id,
-            before_json=json.dumps(before_asset),
-            after_json=json.dumps(notifica.asset.to_dict())
+            before_json=_audit_json(before_asset),
+            after_json=_audit_json(notifica.asset.to_dict())
         ))
 
     # Se è una segnalazione di cessato utilizzo approvata, sgancia il dispositivo in magazzino
@@ -1372,8 +1644,8 @@ def resolve_notification(notif_id):
             action="UNASSIGN_ASSET",
             entity_type="Asset",
             entity_id=notifica.asset.id,
-            before_json=json.dumps(before_asset),
-            after_json=json.dumps(notifica.asset.to_dict())
+            before_json=_audit_json(before_asset),
+            after_json=_audit_json(notifica.asset.to_dict())
         ))
 
     # Se è una richiesta di riparazione approvata, imposta il dispositivo in inventario su "In riparazione"
@@ -1386,8 +1658,8 @@ def resolve_notification(notif_id):
             action="UPDATE_ASSET",
             entity_type="Asset",
             entity_id=notifica.asset.id,
-            before_json=json.dumps(before_asset),
-            after_json=json.dumps(notifica.asset.to_dict())
+            before_json=_audit_json(before_asset),
+            after_json=_audit_json(notifica.asset.to_dict())
         ))
 
     before_notif = notifica.to_dict()
@@ -1401,8 +1673,8 @@ def resolve_notification(notif_id):
         action="RESOLVE_NOTIFICATION",
         entity_type="Notification",
         entity_id=notifica.id,
-        before_json=json.dumps(before_notif),
-        after_json=json.dumps(notifica.to_dict())
+        before_json=_audit_json(before_notif),
+        after_json=_audit_json(notifica.to_dict())
     ))
     db.session.commit()
 
@@ -1614,7 +1886,7 @@ def import_assets():
             actor_user_id=current_user_id,
             action="IMPORT_ASSETS",
             entity_type="Asset",
-            after_json=json.dumps({"righe_importate": righe_importate})
+            after_json=_audit_json({"righe_importate": righe_importate})
         )
         db.session.add(log)
         db.session.commit()
@@ -1674,7 +1946,7 @@ def export_assets():
             actor_user_id=int(get_jwt_identity()),
             action="EXPORT_ASSETS",
             entity_type="Asset",
-            after_json=json.dumps({"format": "pdf"})
+            after_json=_audit_json({"format": "pdf"})
         )
         db.session.add(log)
         db.session.commit()
@@ -1696,7 +1968,7 @@ def export_assets():
             actor_user_id=int(get_jwt_identity()),
             action="EXPORT_ASSETS",
             entity_type="Asset",
-            after_json=json.dumps({"format": "csv"})
+            after_json=_audit_json({"format": "csv"})
         )
         db.session.add(log)
         db.session.commit()
@@ -1718,7 +1990,7 @@ def export_assets():
             actor_user_id=int(get_jwt_identity()),
             action="EXPORT_ASSETS",
             entity_type="Asset",
-            after_json=json.dumps({"format": "ods"})
+            after_json=_audit_json({"format": "ods"})
         )
         db.session.add(log)
         db.session.commit()
@@ -1740,7 +2012,7 @@ def export_assets():
             actor_user_id=int(get_jwt_identity()),
             action="EXPORT_ASSETS",
             entity_type="Asset",
-            after_json=json.dumps({"format": "xlsx"})
+            after_json=_audit_json({"format": "xlsx"})
         )
         db.session.add(log)
         db.session.commit()
