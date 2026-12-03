@@ -1,0 +1,33 @@
+# CronJob Kubernetes per la pulizia automatica degli Audit Log oltre AUDIT_RETENTION_DAYS (Art. 5(1)(e) GDPR)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nexus-audit-retention
+  namespace: nexus
+  labels:
+    app: nexus-audit-retention
+spec:
+  # Eseguito ogni notte alle 03:00 (orario del cluster)
+  schedule: "0 3 * * *"
+  # Evita sovrapposizioni se un'esecuzione precedente fosse ancora in corso
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: nexus-audit-retention
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: audit-retention
+              image: localhost:32000/nexus-backend:v1
+              imagePullPolicy: Always
+              command: ["flask", "purge-audit-logs"]
+              envFrom:
+                - configMapRef:
+                    name: nexus-config
+                - secretRef:
+                    name: nexus-secret
