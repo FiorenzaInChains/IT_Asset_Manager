@@ -1,32 +1,33 @@
 # 🚀 Nexus - IT Asset Manager
 
-*Nexus* è una piattaforma web completa per il censimento, l'assegnazione e il tracciamento dei dispositivi informatici aziendali (laptop, monitor, smartphone, docking station, periferiche, ecc.).
-Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabilità, supportando i flussi di lavoro IT quotidiani.
+*Nexus* è una piattaforma web aziendale per il censimento, l'assegnazione, la manutenzione e la tracciabilità del ciclo di vita dei dispositivi informatici (laptop, monitor, smartphone, periferiche, ecc.).
+Il sistema è progettato per garantire sicurezza applicativa, conformità GDPR, tracciabilità immutabile e facilità di deploy sia in sviluppo locale sia in produzione Kubernetes.
 
-*(Nota: il nome del repository su GitHub rimane "IT_Asset_Manager" per scopi tecnici, ma il nome del prodotto presentato è "Nexus".)*
+*(Nota: il repository su GitHub mantiene il nome tecnico `IT_Asset_Manager`, mentre il prodotto presentato è `Nexus`.)*
 
 ---
 
 ## 🛠️ Stack Tecnologico
-* **Backend**: Python 3.13 + Flask (API REST) + Gunicorn (WSGI)
-* **Database**: MySQL 8.4 (migrazioni gestite con Alembic / Flask-Migrate)
-* **Frontend**: HTML5, CSS3, JavaScript (Vanilla)
-* **Sicurezza**: Autenticazione JWT (access token a breve scadenza + refresh token revocabili con rotation), hashing Argon2id, policy robustezza password, rate limiting su auth (`Flask-Limiter`)
+* **Backend**: Python 3.13 + Flask (API REST + serving template HTML) + Gunicorn WSGI (`-w 1 --threads 4`)
+* **Database**: MySQL 8.4.13 (migrazioni gestite con Alembic / Flask-Migrate)
+* **Cache & Rate Limiting**: Redis (`redis:7-alpine`) per `Flask-Limiter` condiviso multi-replica (fallback automatico `memory://` nei test CI)
+* **Frontend**: HTML5, CSS3, Vanilla JavaScript (zero dipendenze CDN esterne)
+* **Sicurezza & GDPR**: Autenticazione JWT ibrida (**Cookie `HttpOnly` + `SameSite=Lax` + CSRF** per il browser; `Bearer` per automazioni/API), Refresh Token Rotation, revoca istantanea via `token_version`, hashing **Argon2id**, policy password, export dati (Art. 15/20), anonimizzazione Admin (Art. 17) e retention `AuditLog`
 * **Reportistica & Import/Export**: Pandas, OpenPyXL, ODFpy e ReportLab (`.xlsx`, `.ods`, `.csv`, `.pdf`)
 * **Automazioni**: n8n (monitoraggio notifiche/dispositivi fermi, report settimanali Excel, archiviazione incrementale Audit Log)
-* **Infrastruttura & CI/CD**: Docker, Docker Compose, Kubernetes (MicroK8s), GitHub Actions (`ruff` + `pytest` + build immagine Docker)
+* **Infrastruttura & CI/CD**: Docker, Docker Compose, Kubernetes (MicroK8s multi-replica `replicas: 2` + `CronJob`), GitHub Actions (`ruff` + `pytest` + Docker build)
 
 ---
 
 ## ✨ Funzionalità Principali
 * **Gestione dei Ruoli (RBAC)**: accesso differenziato per `admin` e `dipendente` con controlli lato server su ogni endpoint.
-* **Primo Accesso Admin Protetto**: l'account iniziale `admin / admin` ha il cambio password obbligatorio (`must_change_password`) prima di poter utilizzare le funzionalità applicative.
-* **Flusso di Attivazione Account**: l'Admin crea l'utente senza password e genera un codice temporaneo monouso (salvato come hash SHA-256); il dipendente attiva l'account scegliendo la propria password personale.
-* **Gestione Seriale Mancante**: se un dispositivo viene censito senza numero seriale, viene salvato con stato `"Da verificare"` e apre automaticamente una notifica per l'Admin (che si chiude automaticamente all'inserimento del seriale).
-* **Ricerca, Filtri e Paginazione**: ricerca libera e filtri per categoria, modello, seriale, stato e assegnatario con supporto alla paginazione.
-* **Import/Export Multiformato**: esportazione inventario in Excel (`.xlsx`), LibreOffice (`.ods`), CSV (`.csv`) e PDF stampabile; importazione massiva con controllo duplicati.
-* **Audit Log Immutabile**: registro in sola lettura delle azioni sensibili (`LOGIN`, `LOGOUT`, `CREATE/UPDATE/REASSIGN/DELETE_ASSET`, `RESET_PASSWORD`, `CHANGE_PASSWORD`, `DEACTIVATE_USER`, `IMPORT/EXPORT`).
-* **Reset Password, Logout e Disattivazione Utenti**: revoca immediata dei token JWT/refresh attivi e disattivazione logica degli utenti con riassegnazione controllata dei beni associati.
+* **Primo Accesso Admin Protetto**: l'account iniziale `admin / admin` impone il cambio password obbligatorio (`must_change_password`) prima di sbloccare qualsiasi rotta applicativa.
+* **Flusso di Attivazione Account & Recupero Password**: l'Admin crea l'utente senza password generando un codice monouso (salvato come hash SHA-256); chi smarrisce la password può inviare richiesta tramite `POST /auth/forgot-password` (protetto da anti-enumerazione).
+* **Ciclo di Vita Dispositivi, Garanzie e Riparazioni**: gestione `warranty_until` (impostabile solo da Admin, filtrabile per stato garanzia), categorie personalizzabili, segnalazione `Cessato Utilizzo` (rientro automatico in magazzino se approvata) e `Richiesta Riparazione` (passaggio automatico a `"In riparazione"` se accettata).
+* **Gestione Seriale Mancante**: i dispositivi inseriti senza seriale vengono salvati con `serial_number: null`, `serial_missing: true`, stato `"Da verificare"` e notifica automatica all'Admin (che si chiude automaticamente all'inserimento del seriale).
+* **Ricerca, Filtri e Paginazione**: ricerca libera e filtri per categoria, modello, seriale, garanzia, stato e assegnatario con supporto alla paginazione (`?page=&per_page=`).
+* **Import/Export Multiformato con Pre-validazione**: esportazione inventario in `.xlsx`, `.ods`, `.csv` e `.pdf`; importazione massiva con simulazione preventiva (`?dry_run=true`) che segnala errori prima di salvare.
+* **Audit Log Immutabile e Conformità GDPR**: registro protetto da listener ORM (`before_update`/`before_delete`), redazione automatica PII (`redact_pii`), informativa pubblica `GET /privacy`, export dati personali (`GET /users/me/gdpr-export`, `GET /users/<id>/gdpr-export`), anonimizzazione irreversibile Admin (`DELETE /users/<id>/gdpr-erase`) e pulizia schedulata tramite CLI `flask purge-audit-logs`.
 
 ---
 
@@ -47,22 +48,22 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
    ```bash
    cp .env.example .env
    ```
-   Apri `.env` e imposta password personali per MySQL e chiavi casuali sicure per `JWT_SECRET_KEY` e `N8N_ENCRYPTION_KEY` (es. `openssl rand -hex 32`).
+   Apri `.env` e imposta password personali per MySQL e chiavi casuali sicure di **almeno 32 caratteri** per `JWT_SECRET_KEY` e `N8N_ENCRYPTION_KEY` (es. `openssl rand -hex 32`).
 
-3. Avvia i container Docker:
+3. Avvia i container Docker (`db`, `redis`, `web`, `phpmyadmin`, `n8n`):
    ```bash
    docker compose up -d --build
    ```
 
 4. Applica le migrazioni del database e popola gli utenti iniziali:
-   *(attendi qualche secondo che MySQL risulti `healthy`)*
+   *(attendi qualche secondo che `db` e `redis` risultino `healthy`)*
    ```bash
    docker compose exec web flask db upgrade
    docker compose exec web python seed.py
    ```
 
 5. Accedi all'applicazione:
-   * Web App: `http://localhost:5000/login`
+   * Web App: `http://localhost:5000/login` *(Informativa Privacy: `http://localhost:5000/privacy`)*
      * Admin iniziale: `admin` / `admin` *(con cambio password obbligatorio al primo accesso)*
      * Dipendente demo: `mario` / `mario`
    * phpMyAdmin (esposto solo in locale): `http://127.0.0.1:8080`
@@ -75,14 +76,14 @@ Il sistema è progettato per garantire sicurezza, tracciabilità e interoperabil
 Esecuzione locale dentro il container di sviluppo (`web`):
 
 ```bash
-# Controllo statico del codice Python con Ruff (escluse migrazioni Alembic)
+# Controllo statico del codice Python con Ruff (configurato in backend/ruff.toml)
 docker compose exec web ruff check . --exclude migrations
 
-# Suite completa di test API e sicurezza contro MySQL reale
+# Suite completa di test API, sicurezza, cookie HttpOnly/CSRF e GDPR contro MySQL reale
 docker compose exec -e RATELIMIT_ENABLED=false web pytest test_api.py -v
 ```
 
-Per testare manualmente tutti gli endpoint in sequenza da VSCode (estensione *REST Client*), è disponibile la collezione pronta in [`docs/requests.http`](docs/requests.http) (include anche il controllo su `GET /health`).
+Per testare manualmente le API REST da VSCode (*REST Client*), è disponibile la collezione pronta in [`docs/requests.http`](docs/requests.http) (include anche `GET /health`).
 
 Su GitHub Actions (`.github/workflows/ci.yml`), ogni push o pull request verso `main` esegue:
 1. Linting con `ruff`
@@ -92,20 +93,31 @@ Su GitHub Actions (`.github/workflows/ci.yml`), ogni push o pull request verso `
 
 ---
 
+## 🛡️ Sicurezza e Conformità GDPR
+
+La piattaforma implementa i controlli tecnici e documentali descritti in [`docs/GDPR_COMPLIANCE.md`](docs/GDPR_COMPLIANCE.md):
+* **Trasporto sicuro dei token:** Cookie `HttpOnly`, `SameSite=Lax`, protezione **CSRF** (`X-CSRF-TOKEN`) e `Secure` abilitato su HTTPS (`JWT_COOKIE_SECURE=true` su Kubernetes).
+* **Informativa Privacy e Diritti:** rotta pubblica `/privacy`, esportazione dati JSON/PDF (`/users/me/gdpr-export` e `/users/<id>/gdpr-export`) e anonimizzazione offboarding riservata all'Admin (`/users/<id>/gdpr-erase`).
+* **Retention Audit Log (`AUDIT_RETENTION_DAYS`, predefinito `365` giorni):**
+  * Su **Kubernetes**, è gestita automaticamente dal `CronJob` `k8s/08-audit-retention-cronjob.yaml` ogni notte alle `03:00`.
+  * Su **server Linux / Docker Compose**, è eseguibile via CLI o pianificabile in `crontab` (es. `0 3 * * * cd /percorso/IT_Asset_Manager && docker compose exec -T web flask purge-audit-logs`).
+
+---
+
 ## 🤖 Automazioni n8n
 
-Nella cartella `n8n/` sono presenti 3 workflow pronti per l'importazione su `nexus_n8n` (con autenticazione JWT verso `http://web:5000`):
+Nella cartella `n8n/` sono presenti 3 workflow pronti per l'importazione su `nexus_n8n` (autenticazione JWT `Bearer` verso `http://web:5000` sulla rete interna Docker):
 * **`workflow-notifiche-seriali.json`**: monitoraggio notifiche aperte e dispositivi fermi da oltre 7 giorni.
 * **`workflow-report-settimanale.json`**: statistiche settimanali inventario con allegato Excel (`.xlsx`).
 * **`workflow-archivio-audit-log.json`**: archiviazione incrementale su file `.jsonl` degli Audit Log.
 
-Per importazione, regole di sicurezza e test passo passo consulta [`n8n/README.md`](n8n/README.md).
+Per importazione, sicurezza e test passo passo consulta [`n8n/README.md`](n8n/README.md).
 
 ---
 
 ## 💾 Backup e Ripristino MySQL
 
-Sono disponibili script dedicati in `scripts/` e la guida completa (anche per Windows PowerShell) in [`docs/BACKUP_RESTORE.md`](docs/BACKUP_RESTORE.md).
+Sono disponibili script dedicati in `scripts/` e la guida completa (inclusa cifratura GPG e comandi Windows PowerShell) in [`docs/BACKUP_RESTORE.md`](docs/BACKUP_RESTORE.md).
 
 ```bash
 chmod +x scripts/*.sh
@@ -122,9 +134,10 @@ chmod +x scripts/*.sh
 
 ---
 
-## ☸️ Deploy su MicroK8s (Kubernetes)
+## ☸️ Deploy su MicroK8s (Kubernetes) e Cloud AWS
 
-I manifest Kubernetes sono nella cartella `k8s/`. L'immagine Docker (`backend/Dockerfile`) include già sia il backend sia il frontend e si avvia con Gunicorn e utente non-root (`appuser`).
+I manifest Kubernetes sono nella cartella `k8s/` e includono **2 repliche** di `nexus-web` (`replicas: 2`) con **Redis condiviso** (`07-redis.yaml`), lock MySQL su `initContainer` per avvii simultanei sicuri e **CronJob** notturno di retention GDPR (`08-audit-retention-cronjob.yaml`).
+Per portare la stessa architettura su **Amazon Web Services (AWS)** consulta [`docs/CLOUD_ARCHITECTURE.md`](docs/CLOUD_ARCHITECTURE.md).
 
 ### 1. Abilita gli addon necessari su MicroK8s
 ```bash
@@ -136,7 +149,7 @@ microk8s enable dns hostpath-storage ingress registry
 docker build -f backend/Dockerfile -t localhost:32000/nexus-backend:v1 .
 docker push localhost:32000/nexus-backend:v1
 ```
-*(In alternativa, puoi pubblicare l'immagine su Docker Hub aggiornando il campo `image:` in `k8s/04-web-deployment.yaml`.)*
+*(In alternativa, puoi pubblicare l'immagine su Docker Hub aggiornando il campo `image:` in `k8s/04-web-deployment.yaml` e `k8s/08-audit-retention-cronjob.yaml`.)*
 
 ### 3. Crea Namespace, Secret reali e certificato TLS HTTPS
 ```bash
@@ -158,9 +171,10 @@ rm -f tls.key tls.crt
 ### 4. Applica i manifest e verifica il deploy
 ```bash
 microk8s kubectl apply -f k8s/
-microk8s kubectl get pods,pvc,svc,ingress -n nexus
+microk8s kubectl apply -f k8s/02-secret.yaml
+microk8s kubectl get pods,pvc,svc,ingress,cronjob -n nexus
 ```
-*(Il Deployment `nexus-web` esegue automaticamente `flask db upgrade && python seed.py` tramite `initContainer` prima di avviare Gunicorn.)*
+*(Ogni pod di `nexus-web` esegue `flask db upgrade && python seed.py` nell'`initContainer` acquisendo un lock esclusivo `GET_LOCK` su MySQL prima di avviare Gunicorn.)*
 
 ### 5. Accesso all'app e a phpMyAdmin (ristretto)
 * Aggiungi `127.0.0.1 nexus.local` (o l'IP del nodo MicroK8s) nel file `/etc/hosts` del client e apri `https://nexus.local`.
@@ -188,28 +202,30 @@ microk8s kubectl rollout status deployment/nexus-web -n nexus
 IT_Asset_Manager/
 ├── .github/workflows/ci.yml   # Pipeline CI (Ruff lint, Pytest + MySQL, Docker build)
 ├── backend/
-│   ├── app.py                 # Entry point Flask e configurazione estensioni
+│   ├── app.py                 # Entry point Flask, cookie HttpOnly, /privacy e CLI purge-audit-logs
 │   ├── database.py            # Istanza SQLAlchemy
-│   ├── extensions.py          # Configurazione Flask-Limiter
+│   ├── extensions.py          # Configurazione Flask-Limiter (Redis / fallback memory://)
 │   ├── models.py              # Modelli User, RefreshToken, Asset, Notification, ActivationToken, AuditLog
-│   ├── routes.py              # Endpoint REST API
+│   ├── routes.py              # Endpoint REST API (Auth, Asset, Notifiche, Audit, Import/Export, GDPR)
 │   ├── security.py            # JWT blocklist, Argon2id, policy password, RBAC
-│   ├── seed.py                # Utenti iniziali (admin, mario)
-│   ├── test_api.py            # Suite test funzionali e sicurezza API
+│   ├── seed.py                # Utenti iniziali idempotenti (admin, mario)
+│   ├── test_api.py            # Suite test funzionali, sicurezza, cookie/CSRF e GDPR
+│   ├── ruff.toml              # Regole condivise Ruff (compatibilità Ubuntu / Windows)
 │   ├── migrations/            # Migrazioni Alembic
 │   ├── requirements.txt       # Dipendenze di produzione
 │   ├── requirements-dev.txt   # Dipendenze di test e lint
-│   └── Dockerfile             # Build multi-stage (dev / prod)
+│   └── Dockerfile             # Build multi-stage (dev / prod non-root)
 ├── frontend/
-│   ├── js/main.js             # Logica client
+│   ├── js/main.js             # Logica client Vanilla JS (Cookie HttpOnly + CSRF)
 │   └── templates/pagina_iniziale.html
-├── k8s/                       # Manifest Kubernetes per MicroK8s
+├── k8s/                       # Manifest Kubernetes (MySQL, Redis, Web 2 repliche, phpMyAdmin, Ingress, CronJob)
 ├── n8n/                       # Workflow n8n e guida importazione/test
 ├── scripts/                   # Script verificati di backup e ripristino MySQL
 ├── docs/
 │   ├── API_DOCUMENTATIONS.md  # Specifica completa delle API REST
-│   ├── BACKUP_RESTORE.md      # Guida backup e ripristino MySQL
-    ├── CLOUD_ARCHITETCURE.md  # Guida al deploy su Cloude (AWS)
+│   ├── BACKUP_RESTORE.md      # Guida backup, ripristino e cifratura GPG
+│   ├── CLOUD_ARCHITECTURE.md  # Blueprint di migrazione su AWS
+│   ├── GDPR_COMPLIANCE.md     # Registro trattamenti, misure tecniche e procedure GDPR
 │   └── requests.http          # Collezione chiamate API (VSCode REST Client)
 ├── .dockerignore
 ├── .env.example
@@ -218,4 +234,4 @@ IT_Asset_Manager/
 ```
 
 ---
-*Progetto sviluppato per lo stage formativo presso NSE (New Solution Enterprise)*
+*Progetto sviluppato per lo stage formativo presso NSE (New Solution Enterprise) SRL*
