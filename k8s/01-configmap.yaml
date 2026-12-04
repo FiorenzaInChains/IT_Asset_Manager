@@ -19,3 +19,6 @@ data:
   JWT_COOKIE_SECURE: "true"
   # Giorni di conservazione Audit Log per la policy di retention GDPR
   AUDIT_RETENTION_DAYS: "365"
+
+# Imposta a "false" per creare solo il primo admin ed escludere l'utente demo mario
+ # SEED_DEMO_USERS: "false"

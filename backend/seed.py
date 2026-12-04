@@ -1,4 +1,6 @@
 # backend/seed.py
+import os
+
 from sqlalchemy.exc import IntegrityError
 
 from app import app
@@ -36,8 +38,11 @@ def _assicura_utente(username, email, full_name, password, role, must_change_pas
 
 
 def crea_utenti():
+    # In produzione aziendale impostare SEED_DEMO_USERS=false per creare SOLO il primo admin di bootstrap
+    seed_demo = os.getenv('SEED_DEMO_USERS', 'true').lower() == 'true'
+
     with app.app_context():
-        # --- CREAZIONE ADMIN (specifiche §3: cambio password obbligatorio al primo accesso) ---
+        # --- CREAZIONE ADMIN DI BOOTSTRAP (specifiche §3: cambio password obbligatorio al primo accesso) ---
         _assicura_utente(
             username='admin',
             email='admin@azienda.com',
@@ -47,15 +52,16 @@ def crea_utenti():
             must_change_password=True
         )
 
-        # --- CREAZIONE DIPENDENTE DEMO ---
-        _assicura_utente(
-            username='mario',
-            email='mario.rossi@azienda.com',
-            full_name='Mario Rossi',
-            password='mario',
-            role='dipendente',
-            must_change_password=False
-        )
+        # --- CREAZIONE DIPENDENTE DEMO (solo in ambiente sviluppo/demo) ---
+        if seed_demo:
+            _assicura_utente(
+                username='mario',
+                email='mario.rossi@azienda.com',
+                full_name='Mario Rossi',
+                password='mario',
+                role='dipendente',
+                must_change_password=False
+            )
 
         print("Database popolato con successo!")
 
