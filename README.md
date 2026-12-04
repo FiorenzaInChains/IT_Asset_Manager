@@ -68,6 +68,15 @@ Il sistema è progettato per garantire sicurezza applicativa, conformità GDPR, 
      * Dipendente demo: `mario` / `mario`
    * phpMyAdmin (esposto solo in locale): `http://127.0.0.1:8080`
    * Automazioni n8n: `http://localhost:5678` *(vedi [`n8n/README.md`](n8n/README.md))*
+   
+
+> **Ruolo di `seed.py` e Bootstrap iniziale (stile account "root"):**  
+> `seed.py` è uno script di inizializzazione idempotente pensato per il primo avvio su database vergine. Crea il primo amministratore di sistema (`admin / admin`) con cambio password obbligatorio (`must_change_password=True`), analogo all'account *root* di un cloud provider.  
+> Al primo accesso, l'amministratore imposta una password personale e crea le utenze nominali per i tecnici IT (per garantire la tracciabilità individuale nell'`AuditLog`), riservando l'utenza `admin` ai soli accessi di emergenza (*break-glass*).  
+> **Come disattivare l'utente demo `mario` in produzione:**
+> * Con **Docker Compose**: imposta `SEED_DEMO_USERS=false` nel file `.env`.
+> * Con **Kubernetes (`k8s/`)**: aggiungi `SEED_DEMO_USERS: "false"` in `k8s/01-configmap.yaml`.  
+> In questo modo `seed.py` creerà **esclusivamente** il primo amministratore di bootstrap.
 
 ---
 
@@ -151,7 +160,9 @@ docker push localhost:32000/nexus-backend:v1
 ```
 *(In alternativa, puoi pubblicare l'immagine su Docker Hub aggiornando il campo `image:` in `k8s/04-web-deployment.yaml` e `k8s/08-audit-retention-cronjob.yaml`.)*
 
+> **Guida completa (Linux/Ubuntu, Windows WSL2/Multipass e test dal vivo):** consulta [`docs/MICROK8S_DEPLOYMENT.md`](docs/MICROK8S_DEPLOYMENT.md).
 ### 3. Crea Namespace, Secret reali e certificato TLS HTTPS
+
 ```bash
 # Crea il namespace 'nexus'
 microk8s kubectl apply -f k8s/00-namespace.yaml
@@ -226,6 +237,7 @@ IT_Asset_Manager/
 │   ├── BACKUP_RESTORE.md      # Guida backup, ripristino e cifratura GPG
 │   ├── CLOUD_ARCHITECTURE.md  # Blueprint di migrazione su AWS
 │   ├── GDPR_COMPLIANCE.md     # Registro trattamenti, misure tecniche e procedure GDPR
+│   ├── MICROK8S_DEPLOYMENT.md # Guida completa MicroK8s (Linux, Windows WSL2/Multipass, test)
 │   └── requests.http          # Collezione chiamate API (VSCode REST Client)
 ├── .dockerignore
 ├── .env.example
