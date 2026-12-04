@@ -2,7 +2,7 @@
 
 Questa cartella contiene i workflow **n8n** esportati in formato JSON per l'orchestrazione e il monitoraggio automatico di **Nexus**, eseguiti tramite il servizio `nexus_n8n` definito in `docker-compose.yaml`.
 
-I workflow comunicano con il backend Flask sulla rete interna Docker (`http://web:5000`) autenticandosi tramite **JWT** (`POST /login`), nel pieno rispetto dei controlli RBAC e dell'Audit Log.
+I workflow comunicano con il backend Flask sulla rete interna Docker (`http://web:5000`) autenticandosi tramite **JWT** (`POST /login` in modalità `Bearer`, pienamente supportata dal backend ibrido accanto ai cookie `HttpOnly` del browser), nel pieno rispetto dei controlli RBAC, dell'Audit Log e della redazione PII.
 
 ---
 
@@ -85,5 +85,7 @@ docker compose exec n8n sh -c 'ls -lh /home/node/.n8n/audit_archive_*.jsonl && t
 
 ## 🗺️ Evoluzioni future
 
-- **Scadenze garanzia / contratti dispositivi**: attivabile in futuro esponendo e valorizzando `warranty_until` nelle API di `Asset`.
-- **Approvazione richieste extra** (cambio credenziali, richiesta nuovi beni): integrabile non appena verranno aggiunti i relativi endpoint backend e viste frontend.
+- **Alert automatici su garanzie in scadenza (`warranty_until`)**: il campo `warranty_until` e il filtro `?warranty=` sono già attivi nelle API di `Asset`; è possibile aggiungere un quarto workflow schedulato per avvisare gli amministratori 30 giorni prima della scadenza.
+- **Smistamento automatico richieste dipendenti (`POST /notifications`)**: avendo già attivi gli endpoint per *Cambio Credenziali*, *Richiesta Dispositivo* e *Richiesta Riparazione*, è possibile integrare un inoltro automatico verso Slack / Microsoft Teams / Email IT.
+
+> **Nota infrastrutturale:** `n8n` resta intenzionalmente in `docker-compose.yaml` separato dai manifest `k8s/` di Nexus; in un cluster aziendale può comunque chiamare le API HTTPS di Nexus (modalità `Bearer`) come servizio orchestratore esterno condiviso.
