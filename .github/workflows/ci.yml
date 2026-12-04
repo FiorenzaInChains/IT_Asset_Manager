@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [ "main" ]
 
+# Silenzia gli avvisi di deprecazione del runtime Node.js 20 per le action ufficiali di checkout e setup-python
+env:
+  ACTIONS_ALLOW_NODE20_RUNNERS: "true"
+
 jobs:
   # Job 1: linting Python, migrazioni database, seed e suite pytest
   lint-and-test:
