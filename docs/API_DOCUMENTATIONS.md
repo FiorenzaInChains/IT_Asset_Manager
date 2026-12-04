@@ -23,7 +23,7 @@ Nexus supporta una **modalità di autenticazione ibrida** (`JWT_TOKEN_LOCATION =
 
 ### Durata, Revoca e Policy Password
 - **`access_token`**: durata di **15 minuti**.
-- **`refresh_token`**: durata di **7 giorni**, tracciato su database (`refresh_tokens` con hash SHA-256 e jti univoco), soggetto a **Refresh Token Rotation** ad ogni rinnovo.
+- **`refresh_token`**: durata di **7 giorni**, tracciato su database (`refresh_tokens` con hash SHA-256 e `jti` univoco), soggetto a **Refresh Token Rotation** ad ogni rinnovo.
 - **Revoca istantanea via `token_version`**: il contatore `User.token_version` (presente nel claim `tv` del JWT) viene incrementato ad ogni cambio password, reset, disattivazione, logout o anonimizzazione GDPR, invalidando all'istante tutte le sessioni precedenti.
 - **Primo accesso obbligatorio (`must_change_password`)**: se `true` (es. `admin/admin` iniziale), tutte le rotte protette rispondono `403 Forbidden` finché non viene invocato `POST /auth/change-password`.
 - **Robustezza password** (su `/auth/activate` e `/auth/change-password`): minimo **10 caratteri**, almeno **1 maiuscola**, **1 minuscola**, **1 numero** e **1 simbolo speciale**.
@@ -237,6 +237,7 @@ Restituisce l'elenco dei dispositivi assegnati allo specifico utente `<id>`.
 ### `POST /users/<id>/reset`
 L'Admin forza il reset della password di un utente: revoca istantaneamente tutti i token attivi, imposta `is_active: false` e genera un nuovo codice di attivazione monouso.
 
+- **Errori**: `400` (utente già anonimizzato GDPR), `404` (utente non trovato).
 - **Audit**: `RESET_PASSWORD`.
 
 ---
@@ -263,7 +264,10 @@ Esercizio del **Diritto di accesso e portabilità (Art. 15 e 20 GDPR)**. Esporta
       "full_name": "Mario Rossi",
       "email": "mario.rossi@azienda.com",
       "role": "dipendente",
-      "is_active": true
+      "is_active": true,
+      "created_at": "2026-11-26T10:00:00",
+      "must_change_password": false,
+      "gdpr_erased_at": null
     },
     "assigned_assets": [ ... ],
     "notifications_created": [ ... ],
@@ -287,6 +291,7 @@ Esercizio del **Diritto alla cancellazione / Diritto all'oblio (Art. 17 GDPR)** 
     "reassigned_assets_count": 0
   }
   ```
+- **Errori**: `400` (admin su sé stesso o utente già anonimizzato), `404` (utente non trovato), `409` (dispositivi ancora assegnati).
 - **Audit**: `GDPR_ERASE`.
 
 ---
@@ -384,7 +389,7 @@ Elimina definitivamente il bene, rimuove le notifiche collegate e salva lo snaps
 ### `GET /notifications` *(solo `admin`)*
 Restituisce l'elenco delle notifiche ordinate dalla più recente.
 
-- **Query param opzionale**: `?status=aperta` oppure `?status=risolta`
+- **Query param opzionale**: `?status=aperta` oppure `risolta` / `approvata` / `rifiutata`.
 - **Risposta `200 OK`**: array di oggetti notifica (`id`, `type`, `message`, `priority`, `asset_id`, `status`, `asset_name`, `created_by`, `created_at`, ecc.).
 
 ---
@@ -423,6 +428,8 @@ Gestisce e chiude una notifica aperta.
   - Se notifica di **Seriale Mancante** e viene passato `serial_number`: aggiorna l'asset impostando il seriale, `serial_missing: false` e stato `"In uso"`.
   - Se notifica di **Cessato Utilizzo** e `action == "approvata"`: sgancia l'asset dall'utente e lo sposta in `"In magazzino"`.
   - Se notifica di **Richiesta Riparazione** e `action == "approvata"`: imposta lo stato dell'asset su `"In riparazione"`.
+- **Risposta `200 OK`**: `{"message": "Notifica risolta", "status": "approvata"}` *(o `"rifiutata"` / `"risolta"`)*
+- **Errori**: `400` (notifica già gestita o `action` non valida), `404` (notifica non trovata), `409` (seriale già presente su un altro dispositivo).
 - **Audit**: `RESOLVE_NOTIFICATION` (più eventuale `UPDATE_ASSET` / `UNASSIGN_ASSET`).
 
 ---
