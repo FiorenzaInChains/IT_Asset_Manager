@@ -238,6 +238,7 @@ IT_Asset_Manager/
 │   ├── CLOUD_ARCHITECTURE.md  # Blueprint di migrazione su AWS
 │   ├── GDPR_COMPLIANCE.md     # Registro trattamenti, misure tecniche e procedure GDPR
 │   ├── MICROK8S_DEPLOYMENT.md # Guida completa MicroK8s (Linux, Windows WSL2/Multipass, test)
+│   ├── TUTORIAL_DEMO.md       # Guida walkthrough e demo end-to-end del sistema
 │   └── requests.http          # Collezione chiamate API (VSCode REST Client)
 ├── .dockerignore
 ├── .env.example
