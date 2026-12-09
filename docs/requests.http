@@ -4,7 +4,7 @@
 # Istruzioni:
 # 1. Installa l'estensione VSCode "REST Client" (humao.rest-client).
 # 2. Cambia @baseUrl qui sotto per testare Docker Compose o MicroK8s HTTPS.
-# 3. Clicca su "Send Request" sopra ogni chiamata in sequenza.
+# 3. Clicca su "Send Request" sopra ogni chiamata in sequenza dall'alto al basso.
 
 @baseUrl = http://localhost:5000
 # Per testare sull'Ingress HTTPS di MicroK8s, commenta la riga sopra e decommenta questa:
@@ -18,11 +18,14 @@
 
 
 # =====================================================================
-# 0. HEALTHCHECK (verifica Flask + MySQL)
+# 0. HEALTHCHECK & INFORMATIVA PRIVACY (pubblici)
 # =====================================================================
 
 ### Verifica stato applicazione e database
 GET {{baseUrl}}/health
+
+### Verifica pagina pubblica Informativa Privacy GDPR (Art. 13-14)
+GET {{baseUrl}}/privacy
 
 
 # =====================================================================
@@ -39,7 +42,7 @@ Content-Type: application/json
   "password": "{{adminPass}}"
 }
 
-### Salva i token dalla risposta precedente (se loginAdmin ha restituito must_change_password=true)
+### Salva il token temporaneo (se loginAdmin ha restituito must_change_password=true)
 @adminTokenTemp = {{loginAdmin.response.body.access_token}}
 
 ### Cambio password iniziale obbligatorio Admin (esegui se must_change_password=true)
@@ -53,16 +56,24 @@ Content-Type: application/json
   "new_password": "{{newAdminPass}}"
 }
 
-### Token Admin attivo (usa questo dopo il cambio password; se avevi già cambiato la password, rifai loginAdmin con newAdminPass)
+### Token Admin attivo (usa questo dopo il cambio password)
 @adminToken = {{changeAdminPass.response.body.access_token}}
 @adminRefresh = {{changeAdminPass.response.body.refresh_token}}
+# Se avevi già cambiato la password admin in precedenza, commenta le 2 righe sopra,
+# imposta @adminPass = {{newAdminPass}}, riesegui loginAdmin e decommenta queste:
+# @adminToken = {{loginAdmin.response.body.access_token}}
+# @adminRefresh = {{loginAdmin.response.body.refresh_token}}
+
+### Verifica profilo utente corrente (/auth/me)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{adminToken}}
 
 
 # =====================================================================
-# 2. GESTIONE UTENTI & ATTIVAZIONE DIPENDENTE
+# 2. GESTIONE UTENTI, ATTIVAZIONE & RECUPERO PASSWORD
 # =====================================================================
 
-### Lista utenti (con conteggio dispositivi reale e filtri opzionali)
+### Lista utenti (con conteggio dispositivi reale, stato GDPR e paginazione)
 GET {{baseUrl}}/users?page=1&per_page=20
 Authorization: Bearer {{adminToken}}
 
@@ -111,9 +122,18 @@ Content-Type: application/json
 POST {{baseUrl}}/auth/refresh
 Authorization: Bearer {{empRefresh}}
 
+### Segnalazione password dimenticata (pubblica, anti-enumerazione)
+POST {{baseUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "username": "l.bianchi",
+  "reason": "Test richiesta recupero password"
+}
+
 
 # =====================================================================
-# 3. GESTIONE DISPOSITIVI (ASSETS) & SERIALI MANCANTI
+# 3. GESTIONE DISPOSITIVI (ASSETS), GARANZIE & SERIALI MANCANTI
 # =====================================================================
 
 ### Dipendente censisce un dispositivo CON seriale (assegnato automaticamente a sé stesso)
@@ -129,6 +149,25 @@ Content-Type: application/json
   "model": "UltraSharp U2723QE",
   "serial_number": "SN-DELL-2723-001",
   "status": "In uso"
+}
+
+@serialAssetId = {{createAssetWithSerial.response.body.id}}
+
+### Admin censisce un dispositivo con scadenza garanzia (solo Admin può impostarla)
+# @name createAssetWarranty
+POST {{baseUrl}}/assets
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Docking Station USB-C",
+  "asset_type": "Monitor",
+  "brand": "Lenovo",
+  "model": "ThinkPad Dock Gen 2",
+  "serial_number": "SN-DOCK-2026-001",
+  "warranty_until": "2028-12-31",
+  "status": "In uso",
+  "assigned_to": "l.bianchi"
 }
 
 ### Dipendente censisce un dispositivo SENZA seriale (stato "Da verificare" + notifica Admin)
@@ -147,9 +186,13 @@ Content-Type: application/json
 
 @missingAssetId = {{createAssetMissingSerial.response.body.id}}
 
-### Dipendente vede SOLO i propri dispositivi (con filtro e paginazione)
+### Dipendente vede SOLO i propri dispositivi (con paginazione)
 GET {{baseUrl}}/assets?page=1&per_page=10
 Authorization: Bearer {{empToken}}
+
+### Admin filtra dispositivi in garanzia valida
+GET {{baseUrl}}/assets?warranty=valid
+Authorization: Bearer {{adminToken}}
 
 ### Admin cerca in tutto l'inventario globale
 GET {{baseUrl}}/assets?q=ThinkPad&status=Da+verificare
@@ -165,7 +208,7 @@ Authorization: Bearer {{adminToken}}
 
 
 # =====================================================================
-# 4. NOTIFICHE ADMIN & RISOLUZIONE SERIALE
+# 4. NOTIFICHE ADMIN, RICHIESTE DIPENDENTE & RISOLUZIONE
 # =====================================================================
 
 ### Admin legge le notifiche aperte (ordinate dalla più recente)
@@ -175,7 +218,7 @@ Authorization: Bearer {{adminToken}}
 
 @firstNotifId = {{getOpenNotifications.response.body[0].id}}
 
-### Admin risolve la notifica inserendo direttamente il seriale del dispositivo
+### Admin risolve la notifica del seriale mancante inserendo direttamente il seriale
 PUT {{baseUrl}}/notifications/{{firstNotifId}}/resolve
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
@@ -185,9 +228,21 @@ Content-Type: application/json
   "serial_number": "SN-LENOVO-T14-999"
 }
 
+### Dipendente invia richiesta di riparazione su un proprio dispositivo
+# @name createRepairRequest
+POST {{baseUrl}}/notifications
+Authorization: Bearer {{empToken}}
+Content-Type: application/json
+
+{
+  "type": "Richiesta Riparazione",
+  "asset_id": {{serialAssetId}},
+  "message": "Il monitor presenta righe verticali sullo schermo"
+}
+
 
 # =====================================================================
-# 5. RIASSEGNAZIONE, EXPORT, AUDIT LOG & CHIUSURA CICLO UTENTE
+# 5. RIASSEGNAZIONE, EXPORT, AUDIT LOG & PULIZIA ASSET
 # =====================================================================
 
 ### Admin riassegna il dispositivo a mario (crea record REASSIGN_ASSET in AuditLog)
@@ -201,7 +256,7 @@ Content-Type: application/json
   "status": "In uso"
 }
 
-### Admin consulta gli Audit Log (con paginazione e dettaglio before/after)
+### Admin consulta gli Audit Log (con paginazione e dettaglio before/after redatti PII)
 GET {{baseUrl}}/audit-logs?page=1&per_page=15
 Authorization: Bearer {{adminToken}}
 
@@ -213,12 +268,34 @@ Authorization: Bearer {{adminToken}}
 DELETE {{baseUrl}}/assets/{{missingAssetId}}
 Authorization: Bearer {{adminToken}}
 
-### Admin forza il reset password del dipendente (revoca immediata di tutti i suoi token)
+
+# =====================================================================
+# 6. CONFORMITÀ GDPR, OFFBOARDING UTENTE & LOGOUT
+# =====================================================================
+
+### Dipendente esporta i propri dati personali (Art. 15/20 GDPR - JSON)
+GET {{baseUrl}}/users/me/gdpr-export
+Authorization: Bearer {{empToken}}
+
+### Admin esporta i dati personali di un utente in formato PDF (Art. 15/20 GDPR)
+GET {{baseUrl}}/users/{{empId}}/gdpr-export?format=pdf
+Authorization: Bearer {{adminToken}}
+
+### Admin disattiva logicamente l'utente (spostando i beni residui in magazzino)
+PATCH {{baseUrl}}/users/{{empId}}/deactivate
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "unassign_assets": true
+}
+
+### Admin forza il reset password (revoca immediata di tutti i token residui)
 POST {{baseUrl}}/users/{{empId}}/reset
 Authorization: Bearer {{adminToken}}
 
-### Admin disattiva logicamente l'utente (spostando eventuali beni in magazzino con unassign_assets)
-PATCH {{baseUrl}}/users/{{empId}}/deactivate
+### Admin anonimizza definitivamente i dati personali dell'utente (Art. 17 GDPR)
+DELETE {{baseUrl}}/users/{{empId}}/gdpr-erase
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
