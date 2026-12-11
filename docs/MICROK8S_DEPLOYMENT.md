@@ -8,6 +8,9 @@ Questa guida raccoglie la procedura completa per avviare e collaudare **Nexus** 
 
 > **Regola pratica:** non tenere accesi contemporaneamente **Docker Compose** e **MicroK8s** sullo stesso PC per evitare consumo doppio di RAM e conflitti sulla porta `8080` (`phpMyAdmin`). Prima di avviare MicroK8s esegui sempre `docker compose down` *(senza `-v`, per non perdere i dati locali di Docker/n8n)*.
 
+> **Nota operativa (Ubuntu vs Windows):**  
+> L'ambiente di riferimento principale per **MicroK8s** (collaudo e demo Kubernetes) è **Linux / Ubuntu nativo**, dove `containerd`, Ingress e registry locale `localhost:32000` funzionano senza strati di virtualizzazione intermedi. Su **Windows** si consiglia di usare **Docker Compose** per lo sviluppo quotidiano; le modalità WSL2 e Multipass qui sotto restano disponibili come riferimento operativo con le relative note di configurazione rete.
+
 ---
 
 ## Architettura del Deploy in `k8s/`
@@ -44,6 +47,12 @@ newgrp microk8s
 microk8s status --wait-ready
 microk8s enable dns hostpath-storage ingress registry
 ```
+
+> **Troubleshooting su Windows/WSL2 (`dial tcp [::1]:32000: i/o timeout` durante `docker push`):**  
+> Se `docker push localhost:32000/...` fallisce tentando HTTPS o IPv6 su WSL2:
+> 1. In **Docker Desktop su Windows** vai su *Settings → Docker Engine* e aggiungi nel JSON:
+>    `"insecure-registries": ["localhost:32000", "127.0.0.1:32000"]` (poi clicca *Apply & restart*).
+> 2. Se usi il demone Docker nativo dentro Ubuntu WSL2, crea `/etc/docker/daemon.json` con lo stesso contenuto (`sudo mkdir -p /etc/docker`) e riavvia Docker (`sudo systemctl restart docker`).
 
 ### 1.2 Build e Push immagine `:v1` sul Registry locale
 Dalla root del repository:
